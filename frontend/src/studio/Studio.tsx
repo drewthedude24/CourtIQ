@@ -200,7 +200,7 @@ export default function Studio() {
   return (
     <div className="studio">
       <aside className="sidebar">
-        <a className="brand" href="/studio/" aria-label="CourtIQ Studio, dashboard">
+        <a className="brand" href="/" aria-label="CourtIQ Studio, dashboard">
           <img className="logo" src={logo} alt="CourtIQ" width={320} height={100} />
         </a>
         <nav aria-label="Studio">

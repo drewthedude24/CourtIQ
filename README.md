@@ -7,9 +7,8 @@ a list of shots you can click to jump to, and your numbers over time.
 Try it at https://courtiq.andrewmeng.dev/. I turn the server off when I'm not using it to save AWS
 credits, so if the page doesn't load, it's off for now.
 
-I'm also trying out a second design called Studio at https://courtiq.andrewmeng.dev/studio/. It has the
-same data with a sidebar and tabs. Both use the same login, and I'll keep whichever one I like
-more.
+The main page is the Studio design, with a sidebar and tabs. The original page is still at
+https://courtiq.andrewmeng.dev/classic/. Both use the same login.
 
 I built it because I love basketball and practice a lot at home. I wanted to study fatigue:
 does my form change when I get tired, and how much does that hurt my shooting? Knowing that
