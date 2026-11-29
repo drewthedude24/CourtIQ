@@ -166,7 +166,7 @@ export default function App() {
   return (
     <>
       <header>
-        <a className="brand" href="/" aria-label="CourtIQ, home">
+        <a className="brand" href="/classic/" aria-label="CourtIQ, home">
           <Mark />
           <h1>Court<b>IQ</b></h1>
         </a>

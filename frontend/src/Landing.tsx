@@ -100,7 +100,7 @@ export default function Landing({ onLoggedIn }: { onLoggedIn: (email: string) =>
           </div>
 
           <header className="landing-bar">
-            <a className="brand" href="/" aria-label="CourtIQ, home">
+            <a className="brand" href="/classic/" aria-label="CourtIQ, home">
               <Mark />
               <span>Court<b>IQ</b></span>
             </a>

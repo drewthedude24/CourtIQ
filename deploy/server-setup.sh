@@ -25,7 +25,13 @@ DB_PASSWORD=$(aws ssm get-parameter --region $REGION --name /courtiq/db-password
 
 # Uploads and annotated videos live on the server's disk, outside the container.
 mkdir -p /srv/courtiq/storage
-docker run -d --name courtiq --restart unless-stopped -p 80:8000 \
+docker run -d --name courtiq --restart unless-stopped -p 127.0.0.1:8000:8000 \
   -e DATABASE_URL="postgresql://courtiq:$DB_PASSWORD@$DB_HOST:5432/courtiq" \
+  -e FORWARDED_ALLOW_IPS='*' \
   -v /srv/courtiq/storage:/app/storage \
   $REGISTRY/courtiq:latest
+
+# https in front of the app. Same as in deploy/redeploy.sh.
+docker run -d --name caddy --restart unless-stopped --network host \
+  -v /srv/caddy:/data \
+  caddy:2.10 caddy reverse-proxy --from courtiq.andrewmeng.dev --to localhost:8000

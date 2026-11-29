@@ -51,7 +51,7 @@ def start_login(request, response, user_id):
         max_age=LOGIN_DAYS * 24 * 60 * 60,  # Stays after the browser closes.
         httponly=True,  # Page scripts can't read it.
         samesite="lax",  # Not sent with a form posted from another site.
-        # "https only" when the site is on https. The live site is plain http for now.
+        # "https only" when the site is on https. Locally it's plain http, so not there.
         secure=request.url.scheme == "https",
     )
 

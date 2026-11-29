@@ -73,7 +73,7 @@ jobs:
           INSTANCE: ${{ vars.EC2_INSTANCE_ID }}
         run: |
           jq -n --rawfile redeploy deploy/redeploy.sh \
-            '{commands: [$redeploy, "curl -fsS --retry 20 --retry-delay 3 --retry-all-errors localhost/api/health"]}' > redeploy.json
+            '{commands: [$redeploy, "curl -fsS --retry 20 --retry-delay 3 --retry-all-errors localhost:8000/api/health"]}' > redeploy.json
           COMMAND=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
             --parameters file://redeploy.json --query Command.CommandId --output text)
           aws ssm wait command-executed --command-id "$COMMAND" --instance-id "$INSTANCE" || true

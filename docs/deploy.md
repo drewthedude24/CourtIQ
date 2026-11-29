@@ -4,9 +4,9 @@ The API and detector run in Docker on one EC2 server. The database is PostgreSQL
 RDS, reachable only from that server. Everything is in `us-east-2` (Ohio).
 
 ```
-Phone or laptop ──HTTP :80──► EC2 (Docker: FastAPI + detector, videos on its disk)
-                                 │
-                                 └──Postgres :5432 (private)──► RDS (sessions, shots)
+Phone or laptop ──HTTPS :443──► EC2: Caddy ──► FastAPI + detector (Docker, videos on its disk)
+                                                 │
+                                                 └──Postgres :5432 (private)──► RDS (sessions, shots)
 ```
 
 These are the exact commands used. `<...>` marks values AWS gave back.
@@ -28,12 +28,13 @@ docker buildx build --platform linux/amd64 -t <account>.dkr.ecr.us-east-2.amazon
 
 ## 2. Firewalls (security groups)
 
-`courtiq-web` lets anyone reach the server on port 80. `courtiq-db` lets only servers in
+`courtiq-web` lets anyone reach the server on ports 80 and 443. `courtiq-db` lets only servers in
 `courtiq-web` reach Postgres. There is no SSH port: the server is reached with Session Manager.
 
 ```bash
 aws ec2 create-security-group --group-name courtiq-web --description "CourtIQ server: HTTP from anywhere" --vpc-id <default vpc>
 aws ec2 authorize-security-group-ingress --group-id <web sg> --protocol tcp --port 80 --cidr 0.0.0.0/0
+aws ec2 authorize-security-group-ingress --group-id <web sg> --protocol tcp --port 443 --cidr 0.0.0.0/0
 aws ec2 create-security-group --group-name courtiq-db --description "CourtIQ database: Postgres from the server only" --vpc-id <default vpc>
 aws ec2 authorize-security-group-ingress --group-id <db sg> --protocol tcp --port 5432 --source-group <web sg>
 ```
@@ -103,7 +104,8 @@ aws ec2 associate-address --instance-id <instance> --allocation-id <allocation>
 
 The AMI id comes from
 `aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64`.
-The app answered on `http://<elastic ip>/api/health` about 70 s after launch.
+The app answered on `http://<elastic ip>/api/health` about 70 s after launch (before Caddy was
+added, see "Domain and https" below).
 
 ## 6. Shipping a new version
 
@@ -134,6 +136,23 @@ PGPASSWORD="$(aws ssm get-parameter --name /courtiq/db-password --with-decryptio
 
 The pose keypoints are not in RDS, only the five form numbers per shot. Each session's joints
 are in `/srv/courtiq/storage/results/<session id>/pose.jsonl` on the server's disk.
+
+## Domain and https
+
+The site is at `https://courtiq.andrewmeng.dev`. The domain is from Name.com (free for the
+first year through the GitHub Student Developer Pack). In Name.com's DNS records, one `A` record
+points `courtiq` at the Elastic IP.
+
+`.dev` domains only open over https, so the server runs Caddy in front of the app.
+`deploy/redeploy.sh` starts it with one command:
+`caddy reverse-proxy --from courtiq.andrewmeng.dev --to localhost:8000`. Caddy listens on ports
+80 and 443, gets a free certificate from Let's Encrypt, renews it by itself, and sends plain
+http visits to https. The certificate is kept in `/srv/caddy` on the server, so redeploys reuse
+it (Let's Encrypt limits how often the same certificate can be requested).
+
+The app now listens only on `127.0.0.1:8000`, so nothing outside the server reaches it except
+through Caddy. `FORWARDED_ALLOW_IPS='*'` lets the app trust Caddy's "this came in over https"
+header, which makes the login cookie https-only. The bare IP no longer serves the page.
 
 ## 7. Saving credits
 
