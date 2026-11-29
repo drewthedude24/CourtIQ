@@ -4,10 +4,10 @@ Upload a video of yourself shooting and CourtIQ finds every shot, calls it a mak
 and measures your form on each one. You get the video back with the ball and rim drawn on it,
 a list of shots you can click to jump to, and your numbers over time.
 
-Try it at http://16.58.191.114/. I turn the server off when I'm not using it to save AWS
+Try it at https://courtiq.andrewmeng.dev/. I turn the server off when I'm not using it to save AWS
 credits, so if the page doesn't load, it's off for now.
 
-I'm also trying out a second design called Studio at http://16.58.191.114/studio/. It has the
+I'm also trying out a second design called Studio at https://courtiq.andrewmeng.dev/studio/. It has the
 same data with a sidebar and tabs. Both use the same login, and I'll keep whichever one I like
 more.
 
