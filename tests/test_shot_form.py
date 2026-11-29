@@ -178,6 +178,23 @@ def test_the_same_numbers_come_out_when_the_shot_is_seen_from_behind():
     assert numbers["elbow_bend_deg"] == pytest.approx(90, abs=3)
 
 
+def test_the_arm_angle_does_not_depend_on_a_tiny_frame_rate_difference():
+    # The same shot timed at three nearly equal frame rates. The arm keeps rising 2 degrees a
+    # frame after the release (frame 42), so one extra frame in the window would show.
+    release_frame = round(RELEASE_S * FPS)
+    frames = [
+        stick_figure(i / FPS, reach_deg=70 + 2 * max(0, i - release_frame))
+        for i in range(int(RIM_TIME_S * FPS))
+    ]
+    arm_angles = [
+        measure([dict(frame, t=i / fps) for i, frame in enumerate(frames)], RIM_TIME_S)["arm_angle_deg"]
+        for fps in (29.984, 30.0, 30.02)
+    ]
+
+    # 0.3 s is 9 frames: the release frame and the 8 after it, the last at 70 + 2 x 8 = 86.
+    assert arm_angles == pytest.approx([86, 86, 86], abs=0.5)
+
+
 def test_a_joint_that_was_not_clearly_seen_leaves_its_number_empty():
     numbers = measure(shot(hidden=("elbow",)), RIM_TIME_S)
 
