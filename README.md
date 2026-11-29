@@ -16,6 +16,15 @@ save AWS credits, so if the page doesn't load, it's off for now.
 I built it because I love basketball and practice a lot at home. I wanted to study fatigue:
 does my form change when I get tired, and how much does that hurt my shooting?
 
+## Demo
+
+[![CourtIQ demo: a live session, then the replay of every shot with its form numbers](docs/demo-thumbnail.jpg)](docs/demo.mp4)
+
+Click the picture to watch (1:43). This is the live site. I fed one of my practice clips into
+the Live tab as the camera, so makes and misses show up while it records. Then I step through
+every shot's replay and form pictures, and each tab. The recording part plays at 2x and the
+server's 17 second wait at the end is cut out.
+
 ## How it works
 
 ```mermaid
