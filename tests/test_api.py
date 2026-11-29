@@ -1,3 +1,5 @@
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -265,3 +267,214 @@ def test_browser_must_ask_the_server_again_before_reusing_a_file(client, uploade
     response = client.get(f"/api/sessions/{uploaded_clip}{path}")
 
     assert response.headers["cache-control"] == "private, no-cache"
+
+
+# Live sessions: the phone posts the video in pieces while it records.
+
+
+def wait_for(condition):
+    """Wait up to 5 seconds for something the live job's own thread does."""
+    for _ in range(500):
+        if condition():
+            return
+        time.sleep(0.01)
+    raise AssertionError("waited 5 seconds and it did not happen")
+
+
+@pytest.fixture
+def live_detector(monkeypatch):
+    """Replace the detector for live sessions. Returns `seen`, which says what it got and how far it is.
+
+    Like the real one, the fake keeps reading until still_recording() says the recording is over.
+    It reports a make and then a miss at once, without form numbers. When the test sets
+    seen["add_form"] (or the recording ends) it reports the make again with a knee bend measured.
+    """
+    seen = {"add_form": threading.Event(), "shots_saved": threading.Event(), "form_saved": threading.Event()}
+
+    def fake_detector(input_path, output_directory, on_progress, fps, still_recording, on_shot):
+        seen["input_path"], seen["fps"] = input_path, fps
+        seen["first_bytes"] = Path(input_path).read_bytes()
+        # makes and misses count the shots so far, this one included, as the real detector does.
+        make = {"shot_id": 1, "makes": 1, "misses": 0, "result": "MAKE", "timestamp_s": 1.5, "reason": "swish"}
+        miss = {"shot_id": 2, "makes": 1, "misses": 1, "result": "MISS", "timestamp_s": 6.0, "reason": "bounce"}
+        on_shot(make)
+        on_shot(miss)
+        seen["shots_saved"].set()
+        while still_recording() and not seen["add_form"].is_set():
+            time.sleep(0.01)
+        make["form"] = {**dict.fromkeys(database.FORM_NUMBERS), "knee_bend_deg": 95.5}
+        on_shot(make)
+        seen["form_saved"].set()
+        while still_recording():
+            time.sleep(0.01)
+        (Path(output_directory) / "annotated.mp4").write_bytes(b"fake video")
+        return [make, miss]
+
+    monkeypatch.setattr(api, "load_vision_processor", lambda: fake_detector)
+    yield seen
+    # Stop every live session, so no job is left running into the next test's empty database.
+    # list(): a job that ends removes its session from api.live while this loops.
+    for state in list(api.live.values()):
+        state["stopped"] = True
+    wait_for(lambda: all(state["next"] == 0 for state in list(api.live.values())))
+    api.live.clear()
+
+
+def start_live(client, mime_type="video/webm;codecs=vp8"):
+    return client.post("/api/live", json={"fps": 30, "mime_type": mime_type})
+
+
+def send_piece(client, session_id, n, data):
+    return client.post(f"/api/live/{session_id}/pieces/{n}", content=data)
+
+
+def status(client, session_id):
+    return client.get(f"/api/sessions/{session_id}").json()["status"]
+
+
+@pytest.mark.parametrize("mime_type, file_name", [
+    ("video/mp4;codecs=avc1", "input.mp4"),
+    ("video/webm;codecs=vp8", "input.webm"),
+])
+def test_starting_a_live_session(client, live_detector, mime_type, file_name):
+    response = start_live(client, mime_type)
+
+    assert response.status_code == 201
+    session = response.json()
+    assert (session["original_filename"], session["status"], session["shots"]) == ("Live session", "QUEUED", [])
+    ann = user_id("ann@example.com")
+    saved = database.get_session(session["id"], ann)
+    assert saved["input_path"] == f"storage/test/uploads/{ann}/{session['id']}/{file_name}"
+    assert (api.RESULT_ROOT / str(ann) / session["id"]).is_dir()
+
+
+@pytest.mark.parametrize("settings", [
+    {"fps": 30, "mime_type": "video/quicktime"},
+    {"fps": 30, "mime_type": ""},
+    {"fps": 0, "mime_type": "video/webm"},
+    {"fps": 500, "mime_type": "video/webm"},
+])
+def test_a_live_session_with_bad_settings_is_refused(client, settings):
+    response = client.post("/api/live", json=settings)
+
+    assert response.status_code == 400
+    assert client.get("/api/sessions").json() == []
+
+
+def test_live_pieces_are_added_in_order_and_start_the_detector(client, live_detector):
+    session_id = start_live(client).json()["id"]
+
+    answers = [send_piece(client, session_id, n, data) for n, data in enumerate([b"aa", b"bb", b"cc"])]
+
+    assert [(a.status_code, a.json()) for a in answers] == [(200, {"next": 1}), (200, {"next": 2}), (200, {"next": 3})]
+    input_path = api.PROJECT_ROOT / database.get_session(session_id, user_id("ann@example.com"))["input_path"]
+    assert input_path.read_bytes() == b"aabbcc"
+    wait_for(lambda: "fps" in live_detector)
+    assert (live_detector["input_path"], live_detector["fps"]) == (str(input_path), 30)
+    # The job started only once piece 0 was on disk.
+    assert live_detector["first_bytes"].startswith(b"aa")
+    assert status(client, session_id) == "PROCESSING"
+
+
+def test_a_repeated_live_piece_changes_nothing(client, live_detector):
+    session_id = start_live(client).json()["id"]
+    send_piece(client, session_id, 0, b"aa")
+    send_piece(client, session_id, 1, b"bb")
+
+    response = send_piece(client, session_id, 1, b"XX")
+
+    assert (response.status_code, response.json()) == (200, {"next": 2})
+    input_path = api.PROJECT_ROOT / database.get_session(session_id, user_id("ann@example.com"))["input_path"]
+    assert input_path.read_bytes() == b"aabb"
+
+
+def test_a_live_piece_from_the_future_is_refused(client, live_detector):
+    session_id = start_live(client).json()["id"]
+    send_piece(client, session_id, 0, b"aa")
+
+    response = send_piece(client, session_id, 2, b"cc")
+
+    # 409 with the piece the server is waiting for, so the phone can send that one again.
+    assert (response.status_code, response.json()) == (409, {"next": 1})
+    assert send_piece(client, session_id, 1, b"bb").json() == {"next": 2}
+
+
+def test_a_live_session_stops_taking_pieces_past_the_size_limit(client, live_detector, monkeypatch):
+    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 5)
+    session_id = start_live(client).json()["id"]
+    send_piece(client, session_id, 0, b"aaa")
+
+    response = send_piece(client, session_id, 1, b"bbb")
+
+    assert response.status_code == 413
+    assert send_piece(client, session_id, 1, b"bb").json() == {"next": 2}
+
+
+@pytest.mark.parametrize("path", ["/pieces/0", "/stop"])
+def test_another_user_cannot_send_to_or_stop_my_live_session(client, ben, live_detector, path):
+    session_id = start_live(client).json()["id"]
+
+    assert ben.post(f"/api/live/{session_id}{path}", content=b"aa").status_code == 404
+    assert client.post(f"/api/live/made-up-id{path}", content=b"aa").status_code == 404
+    # My session is still waiting for its first piece.
+    assert send_piece(client, session_id, 0, b"aa").json() == {"next": 1}
+
+
+def test_live_shots_show_up_before_stop_then_get_their_form(client, live_detector):
+    session_id = start_live(client).json()["id"]
+    send_piece(client, session_id, 0, b"aa")
+
+    assert live_detector["shots_saved"].wait(5)
+    session = client.get(f"/api/sessions/{session_id}").json()
+    assert session["status"] == "PROCESSING"
+    assert [(s["shot_number"], s["result"], s["knee_bend_deg"]) for s in session["shots"]] == [
+        (1, "MAKE", None), (2, "MISS", None),
+    ]
+
+    live_detector["add_form"].set()
+    assert live_detector["form_saved"].wait(5)
+    session = client.get(f"/api/sessions/{session_id}").json()
+    assert session["status"] == "PROCESSING"
+    assert [(s["shot_number"], s["knee_bend_deg"]) for s in session["shots"]] == [(1, 95.5), (2, None)]
+
+
+def test_stopping_a_live_session_finishes_it(client, live_detector):
+    session_id = start_live(client).json()["id"]
+    send_piece(client, session_id, 0, b"aa")
+
+    response = client.post(f"/api/live/{session_id}/stop")
+
+    assert (response.status_code, response.json()["id"]) == (200, session_id)
+    assert send_piece(client, session_id, 1, b"bb").status_code == 409
+    wait_for(lambda: status(client, session_id) == "COMPLETED")
+    session = client.get(f"/api/sessions/{session_id}").json()
+    assert (session["makes"], session["misses"], session["progress"]) == (1, 1, None)
+    assert session["shots"][0]["knee_bend_deg"] == 95.5
+    assert session["video_url"] == f"/api/sessions/{session_id}/video"
+    # Stopping again is fine, and a finished session takes no more pieces.
+    assert client.post(f"/api/live/{session_id}/stop").status_code == 200
+    assert send_piece(client, session_id, 1, b"bb").status_code == 409
+
+
+def test_stopping_a_live_session_before_any_video_fails_it(client, live_detector):
+    session_id = start_live(client).json()["id"]
+
+    response = client.post(f"/api/live/{session_id}/stop")
+
+    assert response.status_code == 200
+    session = client.get(f"/api/sessions/{session_id}").json()
+    assert (session["status"], session["error_message"]) == ("FAILED", "No video arrived.")
+    assert session_id not in api.live
+    assert client.post(f"/api/live/{session_id}/stop").status_code == 200
+    assert send_piece(client, session_id, 0, b"aa").status_code == 409
+
+
+def test_a_silent_live_session_counts_as_stopped(client, live_detector, monkeypatch):
+    session_id = start_live(client).json()["id"]
+    send_piece(client, session_id, 0, b"aa")
+    # Instead of waiting 60 seconds for the phone to go quiet.
+    monkeypatch.setattr(api, "LIVE_SILENCE_S", 0.1)
+
+    wait_for(lambda: status(client, session_id) == "COMPLETED")
+
+    assert send_piece(client, session_id, 1, b"bb").status_code == 409
