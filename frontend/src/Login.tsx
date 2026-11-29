@@ -6,9 +6,8 @@ type Props = {
   onLoggedIn: (email: string) => void;
 };
 
-// Log in with an email. A new email makes a new account. Shown instead of the page until the
-// browser is logged in.
-export default function Login({ onLoggedIn }: Props) {
+// The email field and the Log in button. A new email makes a new account.
+export function LoginForm({ onLoggedIn }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -34,21 +33,28 @@ export default function Login({ onLoggedIn }: Props) {
   }
 
   return (
+    <form className="login" onSubmit={submit}>
+      <label>
+        Email
+        <input name="email" type="email" autoComplete="email" required />
+      </label>
+      {error && <p className="login-error" role="alert">{error}</p>}
+      <button className={busy ? "button disabled" : "button"} type="submit" disabled={busy}>
+        Log in
+      </button>
+    </form>
+  );
+}
+
+// The login panel Studio shows until the browser is logged in: the photo beside the form.
+export default function Login({ onLoggedIn }: Props) {
+  return (
     <section className="panel welcome">
       <img src={shooter} alt="A player in mid-air on a jump shot, seen from behind, with the hoop ahead" />
       <div>
         <h2>Log in to see your sessions.</h2>
         <p className="detail">Just your email. A new email starts a new account.</p>
-        <form className="login" onSubmit={submit}>
-          <label>
-            Email
-            <input name="email" type="email" autoComplete="email" required />
-          </label>
-          {error && <p className="login-error" role="alert">{error}</p>}
-          <button className={busy ? "button disabled" : "button"} type="submit" disabled={busy}>
-            Log in
-          </button>
-        </form>
+        <LoginForm onLoggedIn={onLoggedIn} />
       </div>
     </section>
   );
