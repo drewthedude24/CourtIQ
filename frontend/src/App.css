@@ -1,29 +1,31 @@
-/* An outdoor court at dusk: asphalt ground, blocks of blue court paint, white painted
-   lines. Orange is the ball and the main button. Green and red only ever mean make and miss,
-   matching the annotated video. Yellow marks a number worth a second look. */
+/* The arena at night, taken from the welcome photo: the dark of the crowd, the white of the
+   net and the backboard, and the orange of the ball and the rim. Orange is only ever the ball
+   or the rim. Green and red only ever mean make and miss, matching the annotated video.
+   Yellow marks a number worth a second look. */
 :root {
-  --asphalt: oklch(0.27 0.012 250);
-  --asphalt-up: oklch(0.32 0.016 250);
-  --court: oklch(0.31 0.075 255);
-  --court-deep: oklch(0.235 0.06 255);
-  --paint: oklch(0.955 0.008 95);
-  --paint-dim: oklch(0.955 0.008 95 / 0.2);
-  --muted: oklch(0.82 0.025 250);
-  --ball: oklch(0.73 0.17 52);
-  --ball-hot: oklch(0.8 0.15 60);
+  --arena: oklch(0.13 0.004 250);
+  --arena-up: oklch(0.21 0.01 250);
+  --shade: oklch(0.175 0.01 250);
+  --pit: oklch(0.095 0.004 250);
+  --chalk: oklch(0.97 0.003 250);
+  --chalk-dim: oklch(0.97 0.003 250 / 0.16);
+  --muted: oklch(0.76 0.01 250);
+  --rim: oklch(0.65 0.18 38);
   --make: oklch(0.8 0.19 148);
   --miss: oklch(0.71 0.19 24);
   --flag: oklch(0.88 0.15 95);
 
-  --condensed: "Barlow Condensed", "Arial Narrow", sans-serif;
+  /* One typeface, Archivo, in two weights. Headings use its narrow width (font-stretch). */
+  --display: "Archivo Variable", "Arial Narrow", sans-serif;
+  --heavy: 800;
 
   color-scheme: dark;
-  font-family: "Barlow", system-ui, sans-serif;
+  font-family: "Archivo Variable", system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.5;
-  scrollbar-color: var(--muted) var(--asphalt);
-  color: var(--paint);
-  background-color: var(--asphalt);
+  scrollbar-color: var(--muted) var(--arena);
+  color: var(--chalk);
+  background-color: var(--arena);
 }
 
 * {
@@ -33,13 +35,11 @@
 body {
   min-width: 320px;
   margin: 0;
-  /* A faint speckle, like the stones in asphalt. */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 ::selection {
-  color: var(--asphalt);
-  background: var(--paint);
+  color: var(--arena);
+  background: var(--chalk);
 }
 
 :focus-visible {
@@ -58,14 +58,20 @@ a {
   text-underline-offset: 3px;
 }
 
-/* Section headings are set like lettering painted on a court. */
+/* Bold is always the one heavy weight. */
+b,
+strong {
+  font-weight: var(--heavy);
+}
+
+/* Section headings: the narrow heavy width, like the lettering on a scoreboard. */
 h2 {
   margin-bottom: 4px;
-  font-family: var(--condensed);
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0.02em;
+  font-family: var(--display);
+  font-stretch: 62%;
+  font-size: 1.625rem;
+  font-weight: var(--heavy);
+  line-height: 1.1;
   text-transform: uppercase;
 }
 
@@ -74,14 +80,13 @@ h2 {
   font-size: 0.875rem;
 }
 
-/* The top bar: a full-width band of court paint with a white line under it. */
+/* The top bar. */
 header {
   display: flex;
   align-items: center;
   gap: 32px;
   padding: 14px max(24px, (100vw - 1200px) / 2 + 24px);
-  border-bottom: 2px solid var(--paint);
-  background: var(--court);
+  border-bottom: 1px solid var(--chalk-dim);
 }
 
 .brand {
@@ -89,12 +94,13 @@ header {
   align-items: center;
   gap: 10px;
   margin-right: auto;
-  font-family: var(--condensed);
+  font-family: var(--display);
+  font-stretch: 62%;
   font-size: 1.75rem;
-  font-style: italic;
-  font-weight: 700;
+  font-weight: var(--heavy);
   line-height: 1;
   text-decoration: none;
+  text-transform: uppercase;
 }
 
 .brand h1 {
@@ -102,7 +108,7 @@ header {
 }
 
 .brand b {
-  color: var(--ball);
+  color: var(--rim);
 }
 
 .logo {
@@ -111,18 +117,18 @@ header {
 }
 
 .logo-ball {
-  fill: var(--ball);
+  fill: var(--rim);
 }
 
 .logo-seam {
   fill: none;
-  stroke: var(--court-deep);
+  stroke: var(--pit);
   stroke-width: 1.5;
 }
 
 .logo-path {
   fill: none;
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 3;
   stroke-linecap: round;
   stroke-dasharray: 0 6;
@@ -131,14 +137,14 @@ header {
 /* The corner brackets a tracker draws around what it is following. */
 .logo-brackets {
   fill: none;
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 2;
 }
 
 nav {
   display: flex;
   gap: 24px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 nav a {
@@ -147,7 +153,7 @@ nav a {
 }
 
 nav a:hover {
-  color: var(--paint);
+  color: var(--chalk);
   text-decoration: underline;
 }
 
@@ -157,15 +163,15 @@ nav a:hover {
   flex: none;
   padding: 10px 20px;
   border-radius: 2px;
-  color: var(--asphalt);
-  background: var(--ball);
-  font-weight: 600;
+  color: var(--arena);
+  background: var(--chalk);
+  font-weight: var(--heavy);
   cursor: pointer;
   transition: background-color 150ms ease-out, transform 150ms ease-out;
 }
 
 .button:hover {
-  background: var(--ball-hot);
+  background: #ffffff;
 }
 
 .button:active {
@@ -205,7 +211,7 @@ nav a:hover {
 }
 
 .text-button:hover {
-  color: var(--paint);
+  color: var(--chalk);
   text-decoration: underline;
 }
 
@@ -224,7 +230,7 @@ nav a:hover {
   overflow-wrap: anywhere;
 }
 
-/* The login form (Login.tsx). Each field is court-deep with a painted line under it. */
+/* The login form (Login.tsx). Each field is a dark well with a white line under it. */
 .login {
   display: grid;
   gap: 16px;
@@ -237,31 +243,31 @@ nav a:hover {
   gap: 6px;
   color: var(--muted);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .login input {
   padding: 10px 12px;
   border: 0;
-  border-bottom: 2px solid var(--paint);
+  border-bottom: 2px solid var(--chalk);
   border-radius: 2px 2px 0 0;
-  color: var(--paint);
-  background: var(--court-deep);
+  color: var(--chalk);
+  background: var(--pit);
   font: inherit;
   font-size: 1rem;
 }
 
-/* The orange button is usually a label; here it is a real button. */
+/* The main button is usually a label; here it is a real button. */
 button.button {
   justify-self: start;
   border: 0;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--heavy);
 }
 
 .login-error {
   color: var(--flag);
-  font-weight: 600;
+  font-weight: var(--heavy);
 }
 
 main {
@@ -281,11 +287,11 @@ footer {
   font-size: 0.8125rem;
 }
 
-/* The work area: one block of court paint with a white boundary line. It holds the welcome,
+/* The work area: one lifted block with a hairline around it. It holds the welcome,
    the progress bar or the open session. */
 .panel {
-  border: 2px solid var(--paint);
-  background: var(--court);
+  border: 1px solid var(--chalk-dim);
+  background: var(--shade);
 }
 
 /* A new state (welcome, progress, session) fades in instead of snapping. */
@@ -328,7 +334,6 @@ footer {
 .welcome img {
   width: 100%;
   height: 460px;
-  border-right: 2px solid var(--paint);
   object-fit: cover;
   object-position: 50% 30%;
 }
@@ -355,9 +360,10 @@ footer {
 }
 
 .steps li::marker {
-  font-family: var(--condensed);
+  font-family: var(--display);
+  font-stretch: 62%;
   font-size: 1.125rem;
-  font-weight: 700;
+  font-weight: var(--heavy);
 }
 
 .message {
@@ -378,25 +384,25 @@ footer {
 .scene-head,
 .scene-bone {
   fill: none;
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 3;
   stroke-linecap: round;
 }
 
 .scene-board {
-  fill: var(--court);
+  fill: var(--shade);
   stroke-width: 4;
 }
 
 .scene-rim {
   fill: none;
-  stroke: var(--ball);
+  stroke: var(--rim);
   stroke-width: 4;
 }
 
 .scene-net {
   fill: none;
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 1.5;
   opacity: 0.75;
   transform-origin: 362px 114px;
@@ -406,7 +412,7 @@ footer {
 /* A round dash of length zero draws as a dot, so this line is a row of dots. */
 .scene-path {
   fill: none;
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 4;
   stroke-linecap: round;
   stroke-dasharray: 0 15;
@@ -414,8 +420,8 @@ footer {
 }
 
 .scene-joint {
-  fill: var(--court);
-  stroke: var(--paint);
+  fill: var(--shade);
+  stroke: var(--chalk);
   stroke-width: 2;
 }
 
@@ -423,7 +429,7 @@ footer {
    on the way because it is flying away from the camera. The steps up to 62% keep its
    sideways speed even, the way a real shot flies. */
 .scene-ball {
-  fill: var(--ball);
+  fill: var(--rim);
   offset-path: path("M178 40 Q272 -62 362 104 L362 146");
   offset-rotate: 0deg;
   animation: shot 3.6s linear infinite;
@@ -461,9 +467,10 @@ footer {
 }
 
 .job-now strong {
-  font-family: var(--condensed);
+  font-family: var(--display);
+  font-stretch: 62%;
   font-size: 3.25rem;
-  font-weight: 700;
+  font-weight: var(--heavy);
   line-height: 1;
 }
 
@@ -484,34 +491,33 @@ footer {
 }
 
 .job-bar .active {
-  color: var(--paint);
-  font-weight: 600;
+  color: var(--chalk);
+  font-weight: var(--heavy);
 }
 
 .track {
   height: 14px;
   margin-bottom: 8px;
   overflow: hidden;
-  background: var(--court-deep);
+  background: var(--pit);
 }
 
 /* The server answers once a second, so one second of gliding joins the answers into
    steady growth. */
 .fill {
   height: 100%;
-  background: var(--paint);
+  background: var(--chalk);
   opacity: 0.5;
   transition: width 1s linear;
 }
 
 .active .fill {
-  background: var(--ball);
   opacity: 1;
 }
 
 /* A step with nothing to count shows moving stripes instead of a made-up number. */
 .track.busy {
-  background: repeating-linear-gradient(-45deg, var(--ball) 0 8px, var(--court-deep) 8px 16px);
+  background: repeating-linear-gradient(-45deg, var(--chalk) 0 8px, var(--pit) 8px 16px);
   background-size: 22.63px 100%;
   animation: stripes 0.7s linear infinite;
 }
@@ -545,7 +551,7 @@ footer {
 
 .stage {
   padding: 16px;
-  background: var(--court-deep);
+  background: var(--pit);
 }
 
 video {
@@ -564,7 +570,7 @@ video {
 .tape-line {
   position: relative;
   height: 2px;
-  background: var(--paint);
+  background: var(--chalk);
 }
 
 /* Where the video is playing: a tick that rides above the line, clear of the shot marks. */
@@ -574,7 +580,7 @@ video {
   width: 3px;
   height: 14px;
   margin-left: -1.5px;
-  background: var(--paint);
+  background: var(--chalk);
 }
 
 .tape-mark {
@@ -584,7 +590,7 @@ video {
   height: 16px;
   margin: -8px 0 0 -8px;
   padding: 0;
-  border: 2px solid var(--court-deep);
+  border: 2px solid var(--pit);
   border-radius: 50%;
   background: var(--make);
   cursor: pointer;
@@ -593,7 +599,7 @@ video {
 
 .tape-miss {
   border: 3px solid var(--miss);
-  background: var(--court-deep);
+  background: var(--pit);
 }
 
 /* A bigger invisible area, so a small dot is easy to click. */
@@ -609,7 +615,7 @@ video {
 }
 
 .tape-mark.picked {
-  outline: 2px solid var(--paint);
+  outline: 2px solid var(--chalk);
   outline-offset: 2px;
 }
 
@@ -626,7 +632,7 @@ video {
 
 .shots {
   padding: 20px;
-  border-left: 2px solid var(--paint);
+  border-left: 1px solid var(--chalk-dim);
 }
 
 .shots h2 {
@@ -639,7 +645,8 @@ video {
 }
 
 .score b {
-  font-family: var(--condensed);
+  font-family: var(--display);
+  font-stretch: 62%;
   font-size: 2.25rem;
   line-height: 1;
 }
@@ -672,7 +679,7 @@ video {
   padding: 8px;
   border: 0;
   border-radius: 2px;
-  color: var(--paint);
+  color: var(--chalk);
   background: none;
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -682,7 +689,7 @@ video {
 
 .shots button:hover,
 .shots button.picked {
-  background: var(--court-deep);
+  background: var(--pit);
 }
 
 /* Make and miss: the same marks as on the tape, a filled dot and a ring, then the word. */
@@ -692,7 +699,6 @@ video {
   align-items: center;
   gap: 8px;
   font-size: 0.875rem;
-  font-weight: 600;
 }
 
 .make::before,
@@ -731,8 +737,9 @@ video {
 
 .totals b {
   margin-right: 4px;
-  color: var(--paint);
-  font-family: var(--condensed);
+  color: var(--chalk);
+  font-family: var(--display);
+  font-stretch: 62%;
   font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -745,7 +752,7 @@ video {
   gap: 56px 48px;
   align-items: start;
   padding-top: 32px;
-  border-top: 1px solid var(--paint-dim);
+  border-top: 1px solid var(--chalk-dim);
 }
 
 table {
@@ -758,17 +765,17 @@ table {
 th,
 td {
   padding: 10px 8px;
-  border-bottom: 1px solid var(--paint-dim);
+  border-bottom: 1px solid var(--chalk-dim);
   text-align: left;
 }
 
 thead th,
 thead th.num {
   padding-top: 0;
-  border-bottom: 2px solid var(--paint);
+  border-bottom: 2px solid var(--chalk);
   color: var(--muted);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 400;
   vertical-align: bottom;
   white-space: normal;
 }
@@ -776,7 +783,10 @@ thead th.num {
 tfoot th,
 tfoot td {
   border-bottom: 0;
-  font-weight: 600;
+}
+
+tfoot th {
+  font-weight: var(--heavy);
 }
 
 .num {
@@ -787,7 +797,7 @@ tfoot td {
 /* A shot's number that is far from the session's average. */
 .odd {
   color: var(--flag);
-  font-weight: 600;
+  font-weight: var(--heavy);
 }
 
 /* The line under a heading that says what the columns mean. */
@@ -811,7 +821,7 @@ tfoot td {
 }
 
 .legend dt {
-  font-weight: 600;
+  font-weight: var(--heavy);
 }
 
 .legend dd {
@@ -840,17 +850,17 @@ tr.clickable {
 }
 
 tr.clickable:hover {
-  background: var(--asphalt-up);
+  background: var(--arena-up);
 }
 
-/* The open row is painted court blue, like the work area it is showing in. */
+/* The open row is lifted, like the work area it is showing in. */
 tr.selected,
 tr.selected:hover {
-  background: var(--court);
+  background: var(--shade);
 }
 
 tr.selected .clip button {
-  font-weight: 600;
+  font-weight: var(--heavy);
 }
 
 /* Form pictures of the clicked shot: small, one row, wrapping on a phone. */
@@ -863,7 +873,7 @@ tr.selected .clip button {
 .form-pictures img {
   display: block;
   height: 180px;
-  border: 1px solid var(--paint-dim);
+  border: 1px solid var(--chalk-dim);
   background: #000000;
 }
 
@@ -891,7 +901,7 @@ figure {
 
 figcaption {
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: var(--heavy);
 }
 
 /* The header of a chart: the name, the big value with its change, and which session it is. */
@@ -908,7 +918,8 @@ figcaption {
 }
 
 .trend-now b {
-  font-family: var(--condensed);
+  font-family: var(--display);
+  font-stretch: 62%;
   font-size: 2rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -928,7 +939,7 @@ figcaption {
   align-self: center;
   width: 14px;
   height: 14px;
-  color: var(--paint);
+  color: var(--chalk);
   fill: currentColor;
 }
 
@@ -944,7 +955,7 @@ figcaption {
 /* Which session the big numbers belong to, once for all the charts. */
 .trend-showing {
   margin-bottom: 20px;
-  font-weight: 600;
+  font-weight: var(--heavy);
   font-variant-numeric: tabular-nums;
 }
 
@@ -954,7 +965,7 @@ figcaption {
 }
 
 .trend-grid {
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 1;
   opacity: 0.1;
 }
@@ -965,25 +976,25 @@ figcaption {
   font-variant-numeric: tabular-nums;
 }
 
-/* The usual range: a faint wash of line paint, with the all-time average through it. */
+/* The usual range: a faint white wash, with the all-time average through it. */
 .trend-band {
-  fill: var(--paint);
+  fill: var(--chalk);
   opacity: 0.07;
 }
 
 .trend-average {
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 1;
   opacity: 0.4;
 }
 
 .trend-cursor {
-  stroke: var(--paint-dim);
+  stroke: var(--chalk-dim);
   stroke-width: 1;
 }
 
 .trend-line {
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 2;
   stroke-linecap: round;
 }
@@ -998,8 +1009,8 @@ figcaption {
 
 /* The ring in the ground colour keeps a dot readable where it sits on a line. */
 .trend-dot {
-  fill: var(--paint);
-  stroke: var(--asphalt);
+  fill: var(--chalk);
+  stroke: var(--arena);
   stroke-width: 2;
   transition: r 150ms ease-out;
 }
@@ -1012,7 +1023,7 @@ figcaption {
 }
 
 tr.hovered {
-  background: var(--asphalt-up);
+  background: var(--arena-up);
 }
 
 /* Fatigue: every shot's jump by its place in the session, all sessions on one chart. */
@@ -1055,7 +1066,7 @@ tr.hovered {
 
 .fatigue-path {
   fill: none;
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 1;
   opacity: 0.25;
 }
@@ -1067,18 +1078,18 @@ tr.hovered {
 /* The same marks as the shot tape: a filled green dot is a make, a red ring is a miss. */
 .fatigue-make {
   fill: var(--make);
-  stroke: var(--asphalt);
+  stroke: var(--arena);
   stroke-width: 1.5;
 }
 
 .fatigue-miss {
-  fill: var(--asphalt);
+  fill: var(--arena);
   stroke: var(--miss);
   stroke-width: 2;
 }
 
 .fatigue-trend {
-  stroke: var(--paint);
+  stroke: var(--chalk);
   stroke-width: 3;
   stroke-linecap: round;
 }
@@ -1100,7 +1111,7 @@ tr.hovered {
 .fatigue-key-trend::before {
   width: 18px;
   height: 3px;
-  background: var(--paint);
+  background: var(--chalk);
   content: "";
 }
 
@@ -1112,7 +1123,7 @@ tr.hovered {
 
 .fatigue-facts dt {
   margin-bottom: 4px;
-  font-weight: 600;
+  font-weight: var(--heavy);
 }
 
 .fatigue-facts dd {
@@ -1121,7 +1132,8 @@ tr.hovered {
 }
 
 .fatigue-facts b {
-  font-family: var(--condensed);
+  font-family: var(--display);
+  font-stretch: 62%;
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -1191,8 +1203,7 @@ tr.hovered {
 
   .welcome img {
     height: 300px;
-    border-right: 0;
-    border-bottom: 2px solid var(--paint);
+    border-bottom: 1px solid var(--chalk-dim);
   }
 
   .welcome h2 {
@@ -1218,7 +1229,7 @@ tr.hovered {
   }
 
   .shots {
-    border-top: 2px solid var(--paint);
+    border-top: 1px solid var(--chalk-dim);
     border-left: 0;
   }
 
@@ -1269,5 +1280,391 @@ tr.hovered {
   td {
     padding-right: 4px;
     padding-left: 4px;
+  }
+}
+
+/* The landing page (Landing.tsx), shown before logging in.
+
+   The story is a tall block and the screen inside it sticks to the screen, so scrolling through
+   the story plays it instead of moving the page. Landing.tsx turns the scroll into four
+   numbers from 0 to 1, and everything below is worked out from them:
+   --lock  the brackets close on the rim
+   --fly   the dots of the flight appear, ball to rim
+   --zoom  the camera moves in on the ball
+   --cut   the photo gives way to the CourtIQ mark */
+.story,
+.landing {
+  /* How far down the screen the ball ends up, as a share of the screen's height. */
+  --rest: 0.42;
+}
+
+.story {
+  --lock: 0;
+  --fly: 0;
+  --zoom: 0;
+  --cut: 0;
+  height: 300vh;
+}
+
+/* container-type lets the things inside measure the screen itself (cqw, cqh), not the window. */
+.screen {
+  --gutter: clamp(20px, 5vw, 72px);
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  container-type: size;
+}
+
+/* --side is the photo's size. It is square, as tall as the screen, against the right edge. */
+.camera,
+.cut,
+.pitch,
+.screen::before {
+  --side: min(100cqh, 72cqw);
+  --top: 0px;
+}
+
+/* The same size worked out from the window, for the page under the story. */
+.landing {
+  --side: min(100svh, 72vw);
+}
+
+/* The camera. The ball is 36.3% across and 11.6% down the photo, so growing from that point
+   keeps the ball still, and the move carries it to the middle of the screen, --rest of the
+   way down. It ends 2.94 times bigger, which makes the ball in the photo the size of the ball in
+   the mark. */
+.camera {
+  position: absolute;
+  top: var(--top);
+  right: 0;
+  width: var(--side);
+  height: var(--side);
+  transform-origin: 36.3% 11.6%;
+  transform:
+    translate(
+      calc(var(--zoom) * (0.637 * var(--side) - 50cqw)),
+      calc(var(--zoom) * (var(--rest) * 100cqh - var(--top) - 0.116 * var(--side)))
+    )
+    scale(calc(1 + 1.94 * var(--zoom)));
+  opacity: calc(1 - var(--cut));
+}
+
+.camera img,
+.tracker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The camera's move carries the photo down the screen, so its top edge fades out instead of
+   showing as a line. */
+.camera img {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 5%);
+  mask-image: linear-gradient(to bottom, transparent, #000 5%);
+}
+
+/* Two washes over the photo so white words can sit on it with no box: the arena's dark
+   running in from the left, and a darker bottom that hides the photo's lower edge when the
+   screen is taller than the photo. They lift as the camera moves in. */
+.screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(to right, var(--arena) calc(100cqw - var(--side)), transparent calc(100cqw - 0.6 * var(--side))),
+    linear-gradient(to bottom, transparent 35%, oklch(0.13 0.004 250 / 0.78) calc(var(--side) - 24px), var(--arena) var(--side));
+  opacity: calc(1 - var(--zoom));
+  pointer-events: none;
+}
+
+/* What the tracker draws: brackets on the ball and the rim, and a dot for each frame of
+   the flight. */
+.tracker {
+  fill: var(--chalk);
+}
+
+.tracker path {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 4px;
+}
+
+/* The mark's brackets are thicker for their size than the tracker's, so the ball's brackets
+   thicken on the way in and the two match when one takes over from the other. */
+.tracker .tracker-ball {
+  stroke-width: calc(4px + 7.2px * var(--zoom));
+}
+
+/* The rim's brackets start wide and close in. */
+.tracker-rim {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(calc(1.5 - 0.5 * var(--lock)));
+  opacity: calc(var(--lock) - 2 * var(--zoom));
+}
+
+/* The flight and the labels go as the camera moves in, leaving the ball in its brackets. */
+.tracker-flight,
+.tag {
+  opacity: calc(1 - 2 * var(--zoom));
+}
+
+.tag {
+  position: absolute;
+  translate: 0 calc(-100% - 6px);
+  font-size: 0.75rem;
+  font-weight: var(--heavy);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tag-ball {
+  top: 5%;
+  left: 29.1%;
+}
+
+.tag-rim {
+  top: 24.7%;
+  left: 61.8%;
+  opacity: calc(var(--lock) - 2 * var(--zoom));
+}
+
+.landing-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  padding: 20px var(--gutter);
+  border: 0;
+}
+
+/* The headline, the one sentence and the login, bottom left. */
+.pitch {
+  position: absolute;
+  bottom: clamp(28px, 8cqh, 88px);
+  left: var(--gutter);
+  z-index: 2;
+  /* Wide enough for the headline, but stopping short of the player in the photo. */
+  width: min(42rem, max(20rem, 100cqw - 0.78 * var(--side) - var(--gutter)));
+  translate: calc(var(--zoom) * -48px) 0;
+  opacity: calc(1 - 2 * var(--zoom));
+}
+
+.pitch h1 {
+  font-family: var(--display);
+  font-stretch: 62%;
+  font-size: clamp(3.5rem, 7.64vw, 6.875rem);
+  font-weight: var(--heavy);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.pitch > p:not(.detail) {
+  max-width: 34rem;
+  margin-top: 20px;
+  font-size: 1.125rem;
+}
+
+/* The email and the button share a row. */
+.pitch .login {
+  grid-template-columns: minmax(0, 20rem) auto;
+  align-items: end;
+  max-width: none;
+  margin: 28px 0 10px;
+}
+
+.pitch .login-error {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.pitch .login .button {
+  padding: 12px 24px;
+}
+
+/* What the tracker is doing right now, bottom right. */
+.readout {
+  position: absolute;
+  right: var(--gutter);
+  bottom: clamp(28px, 8cqh, 88px);
+  z-index: 2;
+  font-weight: var(--heavy);
+  text-align: right;
+  opacity: calc(1 - 2 * var(--zoom));
+}
+
+/* The mark, as big as the photo's ball has become. The ball is 20 of the mark's 46 units
+   wide, so the mark is 2.3 balls wide, and its ball sits where the camera left the photo's. */
+.logo.cut {
+  position: absolute;
+  top: calc(var(--rest) * 100cqh - 0.3 * var(--side));
+  left: calc(50cqw - 0.225 * var(--side));
+  width: calc(0.69 * var(--side));
+  height: auto;
+  opacity: var(--cut);
+}
+
+/* The page under the story. It starts early, so it slides up over the end of the story and
+   "How it works" comes to rest under the mark. It keeps the story's left edge. */
+.landing {
+  position: relative;
+  gap: 72px;
+  max-width: none;
+  margin-top: calc(0.195 * var(--side) + 48px - (1 - var(--rest)) * 100svh);
+  padding: 0 clamp(20px, 5vw, 72px) 64px;
+  background: var(--arena);
+}
+
+/* The photo credit lines up with it. */
+.landing + footer {
+  max-width: none;
+  padding-inline: clamp(20px, 5vw, 72px);
+}
+
+/* Three steps side by side, each under its number. */
+.landing .steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.landing .steps li {
+  padding: 16px 0 0;
+  border-top: 1px solid var(--chalk-dim);
+  font-size: 1.0625rem;
+}
+
+.landing .steps li::marker {
+  font-size: 1.625rem;
+}
+
+/* Four measured numbers, each over what it counts. */
+.specs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px;
+  margin: 20px 0 24px;
+}
+
+.specs div {
+  padding-top: 16px;
+  border-top: 2px solid var(--chalk);
+}
+
+.specs dt {
+  font-family: var(--display);
+  font-stretch: 62%;
+  font-size: clamp(2.25rem, 9vw, 3.5rem);
+  font-weight: var(--heavy);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.specs dd {
+  max-width: 28ch;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* With motion turned off there is no story to scroll: the photo shows with everything the
+   tracker draws already on it, and the page reads straight down. */
+@media (prefers-reduced-motion: reduce) {
+  .story {
+    --lock: 1;
+    --fly: 1;
+    height: auto;
+  }
+
+  .landing {
+    margin-top: 0;
+    padding-top: 56px;
+  }
+
+  .readout {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .readout {
+    display: none;
+  }
+
+  .specs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Phone: the photo is as wide as the screen, under the top bar, and the words sit below it. */
+@media (max-width: 760px) {
+  .camera,
+  .cut,
+  .screen::before {
+    --side: 100cqw;
+    --top: 60px;
+  }
+
+  .screen::before {
+    background: linear-gradient(to bottom, transparent calc(var(--top) + 0.5 * var(--side)), var(--arena) calc(var(--top) + 0.96 * var(--side)));
+  }
+
+  /* On a phone the mark comes to rest higher, closer to the top bar. */
+  .story,
+  .landing {
+    --rest: 0.3;
+  }
+
+  .landing {
+    --side: 100vw;
+  }
+
+  .pitch {
+    width: calc(100cqw - 2 * var(--gutter));
+  }
+
+  /* The top bar keeps to one row: the mark, then two links. */
+  .landing-bar {
+    flex-wrap: nowrap;
+    padding: 14px var(--gutter);
+  }
+
+  .landing-bar nav {
+    order: 0;
+    width: auto;
+    gap: 16px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+
+  .landing-bar nav a[href^="http"] {
+    display: none;
+  }
+
+  .pitch {
+    bottom: 24px;
+  }
+
+  .pitch > p:not(.detail) {
+    margin-top: 14px;
+    font-size: 1rem;
+  }
+
+  .pitch .login {
+    margin-top: 18px;
+  }
+
+  .landing .steps {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 }
