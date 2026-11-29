@@ -924,6 +924,65 @@ video {
   fill: var(--ball);
 }
 
+/* The ML tab's jump chart (JumpChart.tsx). It shares the grid, axis and label styles above. */
+.jump-chart .each {
+  fill: var(--muted);
+  opacity: 0.45;
+}
+
+.jump-chart .trend {
+  stroke: var(--ball);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.jump-chart .trend-value {
+  fill: var(--ball);
+}
+
+.jump-axis {
+  text-align: center;
+}
+
+/* The key: each line starts with the mark it explains. */
+.jump-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jump-key li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jump-key li::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--paint);
+}
+
+.jump-key .key-each::before {
+  width: 5px;
+  height: 5px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+.jump-key .key-trend::before {
+  width: 18px;
+  height: 3px;
+  border-radius: 0;
+  background: var(--ball);
+}
+
 /* ---------- Tables (sessions, shot review, ML) ---------- */
 
 table {

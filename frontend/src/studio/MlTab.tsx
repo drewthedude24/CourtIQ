@@ -1,25 +1,13 @@
 import { useEffect, useState } from "react";
 import { formatDate } from "../format";
-
-// GET /api/stats/fatigue (backend/fatigue.py, being built on the feat/fatigue-ml branch).
-// Only the fields this tab shows are listed.
-type Fatigue = {
-  model: {
-    sessions: number;
-    dropped: number;
-    typical_shots: number;
-    drop_pct: number;
-    check: { with_trend: number; without: number };
-  } | null;
-  sessions: { id: string; original_filename: string; created_at: string; first: number; last: number }[];
-  makes: { early: { makes: number; shots: number }; late: { makes: number; shots: number }; clear: boolean } | null;
-};
+import type { FatigueReport } from "../types";
+import JumpChart from "./JumpChart";
 
 // The ML tab: a small model of how your jump changes through a session.
 // `numbers` gives each session its number, the same one the other tabs use.
 export default function MlTab({ numbers }: { numbers: Map<string, number> }) {
   // undefined while loading, null when the server doesn't have the model yet.
-  const [report, setReport] = useState<Fatigue | null | undefined>(undefined);
+  const [report, setReport] = useState<FatigueReport | null | undefined>(undefined);
   useEffect(() => {
     fetch("/api/stats/fatigue")
       .then((response) => (response.ok ? response.json() : null))
@@ -73,6 +61,14 @@ export default function MlTab({ numbers }: { numbers: Map<string, number> }) {
             guessed jump was, in shoulder-heights, on each session when the model learned only from the
             others. A smaller error with the trend means the drop carries over to new sessions.
           </p>
+          <section className="block">
+            <h2>Jump, shot by shot</h2>
+            <p className="detail caption">
+              Higher on the chart means a higher jump (in shoulder-heights). If the orange line
+              slopes down to the right, you jump lower as the session goes on.
+            </p>
+            <JumpChart sessions={report.sessions} model={report.model} />
+          </section>
           <section className="block">
             <h2>Each session</h2>
             <table>
