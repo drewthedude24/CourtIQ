@@ -144,8 +144,6 @@ def public_session(session):
 
 def run_processing_job(session_id, input_path, output_directory, **live_options):
     # live_options is empty for an upload. A live session passes fps, still_recording and on_shot.
-    mark_processing(session_id)
-
     def report(stage, done, total):
         progress[session_id] = {"stage": stage, "done": done, "total": total}
 
@@ -153,6 +151,8 @@ def run_processing_job(session_id, input_path, output_directory, **live_options)
         processor = load_vision_processor()
         # The model objects are shared, so this temporary MVP handles one job at a time.
         with vision_lock:
+            # Only now, so a job waiting behind another one still shows as QUEUED.
+            mark_processing(session_id)
             events = processor(str(input_path), str(output_directory), on_progress=report, **live_options)
         output_path = Path(output_directory) / "annotated.mp4"
         if not output_path.exists():

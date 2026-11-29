@@ -1716,6 +1716,26 @@ button.button {
   }
 }
 
+/* ---------- Live (Live.tsx) ---------- */
+
+.notice > .button {
+  margin-top: 18px;
+}
+
+.live-error {
+  margin-bottom: 16px;
+}
+
+.live-status {
+  margin-top: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.job .live-status {
+  text-align: left;
+}
+
 /* ---------- Phone and narrow screens ---------- */
 
 @media (max-width: 960px) {
@@ -1777,11 +1797,11 @@ button.button {
     max-width: 100%;
   }
 
-  /* All five tabs in one row, with short names. */
+  /* All six tabs in one row, with short names. */
   .sidebar nav {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: repeat(5, auto);
+    grid-template-columns: repeat(6, auto);
     justify-content: space-between;
     gap: 0;
     margin: 10px -8px 0;
@@ -1886,5 +1906,13 @@ button.button {
 
   .legend dd {
     margin-bottom: 6px;
+  }
+}
+
+/* The smallest phones: the six tabs only fit one row a little smaller. */
+@media (max-width: 370px) {
+  .sidebar nav a {
+    padding: 10px 3px;
+    font-size: 0.8125rem;
   }
 }
