@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import FormTable from "../FormTable";
 import FormTrend from "../FormTrend";
-import Login from "../Login";
+import Landing from "../Landing";
 import SessionsTable from "../SessionsTable";
 import { formatDate, formatPct } from "../format";
 import type { FormTrendRow, Session, SessionStatus, SessionSummary, Shot } from "../types";
@@ -11,7 +11,7 @@ import MlTab from "./MlTab";
 import ProgressChart from "./ProgressChart";
 import logo from "./courtiq-logo.webp";
 
-// The Studio page: the same data as the original page at /, laid out as tabs beside a sidebar.
+// The Studio page: the same data as the original page at /classic/, laid out as tabs beside a sidebar.
 
 const PENDING_STATUSES = new Set<SessionStatus>(["QUEUED", "PROCESSING"]);
 
@@ -188,13 +188,8 @@ export default function Studio() {
   if (account === undefined) return null; // Asking the server, which takes a moment.
 
   if (account === null) {
-    return (
-      <div className="signed-out">
-        <img className="logo" src={logo} alt="CourtIQ" width={320} height={100} />
-        <Login onLoggedIn={setAccount} />
-        <Credit />
-      </div>
-    );
+    // The scroll story from the original page, ending on the Studio logo.
+    return <Landing onLoggedIn={setAccount} logo={logo} />;
   }
 
   return (
@@ -354,17 +349,5 @@ function UploadIcon() {
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 13.5h11" />
     </svg>
-  );
-}
-
-// The login panel shows the original page's photo, whose licence (CC BY-SA 4.0) asks for the
-// photographer's name, a link, and a note that the picture was changed.
-function Credit() {
-  return (
-    <footer className="credit">
-      Photo of Breanna Stewart by{" "}
-      <a href="https://commons.wikimedia.org/wiki/File:260927_Lynx_Liberty_JohnMc90_(55555504475).jpg">John McClellan</a>,{" "}
-      <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, cropped.
-    </footer>
   );
 }

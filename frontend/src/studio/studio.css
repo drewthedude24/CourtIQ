@@ -1247,41 +1247,7 @@ figure {
   stroke-width: 2;
 }
 
-/* ---------- Signed out: logo, then the login panel (Login.tsx) ---------- */
-
-.signed-out {
-  display: grid;
-  gap: 32px;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 40px 24px 32px;
-}
-
-.signed-out > .logo {
-  width: 260px;
-}
-
-.welcome {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  background: var(--ink-up);
-}
-
-.welcome img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 360px;
-  object-fit: cover;
-}
-
-.welcome > div {
-  padding: 36px;
-}
-
-.welcome h2 {
-  font-size: 2rem;
-}
+/* ---------- Signed out: the login form (Login.tsx) ---------- */
 
 .login {
   display: grid;
@@ -1323,9 +1289,431 @@ button.button {
   font-weight: 600;
 }
 
-.credit {
+/* ---------- Signed out: the landing page (../Landing.tsx) ----------
+
+   The same scroll story as the original page, in Studio's colors, ending on the Studio logo.
+   The story is a tall block and the screen inside it sticks to the screen, so scrolling through
+   the story plays it instead of moving the page. Landing.tsx turns the scroll into four
+   numbers from 0 to 1, and everything below is worked out from them:
+   --lock  the brackets close on the rim
+   --fly   the dots of the flight appear, ball to rim
+   --zoom  the camera moves in on the ball
+   --cut   the photo gives way to the Studio logo */
+.story,
+.landing {
+  /* How far down the screen the ball ends up, as a share of the screen's height. */
+  --rest: 0.42;
+  /* How wide the logo ends up, as a share of the photo's size. */
+  --mark: 1;
+}
+
+.story {
+  --lock: 0;
+  --fly: 0;
+  --zoom: 0;
+  --cut: 0;
+  height: 300vh;
+}
+
+/* container-type lets the things inside measure the screen itself (cqw, cqh), not the window. */
+.screen {
+  --gutter: clamp(20px, 5vw, 72px);
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  container-type: size;
+}
+
+/* --side is the photo's size. It is square, as tall as the screen, against the right edge. */
+.camera,
+.cut,
+.pitch,
+.screen::before {
+  --side: min(100cqh, 72cqw);
+  --top: 0px;
+}
+
+/* The same size worked out from the window, for the page under the story. */
+.landing {
+  --side: min(100svh, 72vw);
+}
+
+/* The camera. The ball is 36.3% across and 11.6% down the photo, so growing from that point
+   keeps the ball still. The move carries it to where the ball sits in the logo once the logo
+   is centred on the screen: 15.6% of the logo's width from its left edge, which is 34.4% left
+   of the middle. The photo's ball is 10.2% of the photo wide and the logo's is 20.3% of the
+   logo, so the photo ends 1.99 times bigger for each photo-width of logo. */
+.camera {
+  position: absolute;
+  top: var(--top);
+  right: 0;
+  width: var(--side);
+  height: var(--side);
+  transform-origin: 36.3% 11.6%;
+  transform:
+    translate(
+      calc(var(--zoom) * ((0.637 - 0.344 * var(--mark)) * var(--side) - 50cqw)),
+      calc(var(--zoom) * (var(--rest) * 100cqh - var(--top) - 0.116 * var(--side)))
+    )
+    scale(calc(1 + (1.99 * var(--mark) - 1) * var(--zoom)));
+  opacity: calc(1 - var(--cut));
+}
+
+.camera img,
+.tracker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The camera's move carries the photo down the screen, so its top edge fades out instead of
+   showing as a line. */
+.camera img {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 5%);
+  mask-image: linear-gradient(to bottom, transparent, #000 5%);
+}
+
+/* Two washes over the photo so white words can sit on it with no box: the gym's dark
+   running in from the left, and a darker bottom that hides the photo's lower edge when the
+   screen is taller than the photo. They lift as the camera moves in. */
+.screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(to right, var(--ink) calc(100cqw - var(--side)), transparent calc(100cqw - 0.6 * var(--side))),
+    linear-gradient(to bottom, transparent 35%, oklch(0.165 0.006 60 / 0.78) calc(var(--side) - 24px), var(--ink) var(--side));
+  opacity: calc(1 - var(--zoom));
+  pointer-events: none;
+}
+
+/* What the tracker draws: brackets on the ball and the rim, and a dot for each frame of
+   the flight, in white like the court's paint lines. */
+.tracker {
+  fill: var(--paint);
+}
+
+.tracker path {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 4px;
+}
+
+/* The ball's brackets turn into the logo's: they thicken to the logo's 10px and take on its
+   green on the way in. The logo's brackets sit a little right of its ball and are a little
+   smaller than the tracker's, so these shift and shrink to land exactly on them. */
+.tracker .tracker-ball {
+  stroke: color-mix(in oklch, var(--paint), #50fa06 calc(var(--zoom) * 100%));
+  stroke-width: calc(4px + 4.6px * var(--zoom));
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translate(calc(var(--zoom) * 4.4%), 0) scale(calc(1 - 0.07 * var(--zoom)), calc(1 - 0.03 * var(--zoom)));
+}
+
+/* The rim's brackets start wide and close in. */
+.tracker-rim {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(calc(1.5 - 0.5 * var(--lock)));
+  opacity: calc(var(--lock) - 2 * var(--zoom));
+}
+
+/* The flight and the labels go as the camera moves in, leaving the ball in its brackets. */
+.tracker-flight,
+.tag {
+  opacity: calc(1 - 2 * var(--zoom));
+}
+
+.tag {
+  position: absolute;
+  translate: 0 calc(-100% - 6px);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tag-ball {
+  top: 5%;
+  left: 29.1%;
+}
+
+.tag-rim {
+  top: 24.7%;
+  left: 61.8%;
+  opacity: calc(var(--lock) - 2 * var(--zoom));
+}
+
+/* The top bar: the logo, then the links. */
+.landing-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 20px var(--gutter);
+}
+
+.landing-bar .brand {
+  margin-right: auto;
+  padding: 0;
+}
+
+.landing-bar .logo {
+  width: 150px;
+}
+
+.landing-bar nav {
+  display: flex;
+  gap: 24px;
+}
+
+.landing-bar nav a {
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 150ms ease-out;
+}
+
+.landing-bar nav a:hover {
+  color: var(--paint);
+}
+
+/* The headline, the one sentence and the login, bottom left. */
+.pitch {
+  position: absolute;
+  bottom: clamp(28px, 8cqh, 88px);
+  left: var(--gutter);
+  z-index: 2;
+  /* Wide enough for the headline, but stopping short of the player in the photo. */
+  width: min(42rem, max(20rem, 100cqw - 0.78 * var(--side) - var(--gutter)));
+  translate: calc(var(--zoom) * -48px) 0;
+  opacity: calc(1 - 2 * var(--zoom));
+}
+
+.pitch h1 {
+  font-size: clamp(3.5rem, 7.64vw, 6.875rem);
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+}
+
+.pitch > p:not(.detail) {
+  max-width: 34rem;
+  margin-top: 20px;
+  font-size: 1.125rem;
+}
+
+/* The email and the button share a row. */
+.pitch .login {
+  grid-template-columns: minmax(0, 20rem) auto;
+  align-items: end;
+  max-width: none;
+  margin: 28px 0 10px;
+}
+
+.pitch .login-error {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.pitch .login .button {
+  padding: 12px 24px;
+}
+
+/* What the tracker is doing right now, bottom right. */
+.readout {
+  position: absolute;
+  right: var(--gutter);
+  bottom: clamp(28px, 8cqh, 88px);
+  z-index: 2;
+  font-weight: 700;
+  text-align: right;
+  opacity: calc(1 - 2 * var(--zoom));
+}
+
+/* The logo, centred, with its ball where the camera left the photo's. The logo is 640 by 199
+   and its ball's centre is halfway down, so its top edge is 15.6% of its width above the ball. */
+.logo.cut {
+  position: absolute;
+  top: calc(var(--rest) * 100cqh - 0.156 * var(--mark) * var(--side));
+  left: calc(50cqw - 0.5 * var(--mark) * var(--side));
+  width: calc(var(--mark) * var(--side));
+  opacity: var(--cut);
+}
+
+/* The page under the story. It starts early, so it slides up over the end of the story and
+   "How it works" comes to rest under the logo. It keeps the story's left edge. */
+.landing {
+  position: relative;
+  display: grid;
+  gap: 72px;
+  max-width: none;
+  margin-top: calc(0.156 * var(--mark) * var(--side) + 48px - (1 - var(--rest)) * 100svh);
+  padding: 0 clamp(20px, 5vw, 72px) 64px;
+  background: var(--ink);
+}
+
+/* The photo credit lines up with it. */
+.landing + footer {
+  padding: 0 clamp(20px, 5vw, 72px) 32px;
   color: var(--muted);
   font-size: 0.75rem;
+}
+
+/* Three steps side by side, each under its number. */
+.landing .steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 0;
+  color: var(--paint);
+  list-style-position: inside;
+}
+
+.landing .steps li {
+  margin: 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--paint-dim);
+  font-size: 1.0625rem;
+}
+
+.landing .steps li::marker {
+  font-family: var(--condensed);
+  font-size: 1.625rem;
+  font-style: italic;
+  font-weight: 700;
+  color: var(--ball);
+}
+
+/* Four measured numbers, each over what it counts. */
+.specs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px;
+  margin: 20px 0 24px;
+}
+
+.specs div {
+  padding-top: 16px;
+  border-top: 2px solid var(--paint);
+}
+
+.specs dt {
+  font-family: var(--condensed);
+  font-size: clamp(2.25rem, 9vw, 3.5rem);
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.specs dd {
+  max-width: 28ch;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* With motion turned off there is no story to scroll: the photo shows with everything the
+   tracker draws already on it, and the page reads straight down. */
+@media (prefers-reduced-motion: reduce) {
+  .story {
+    --lock: 1;
+    --fly: 1;
+    height: auto;
+  }
+
+  .landing {
+    margin-top: 0;
+    padding-top: 56px;
+  }
+
+  .readout {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .readout {
+    display: none;
+  }
+
+  .specs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Phone: the photo is as wide as the screen, under the top bar, and the words sit below it. */
+@media (max-width: 760px) {
+  .camera,
+  .cut,
+  .screen::before {
+    --side: 100cqw;
+    --top: 60px;
+  }
+
+  .screen::before {
+    background: linear-gradient(to bottom, transparent calc(var(--top) + 0.5 * var(--side)), var(--ink) calc(var(--top) + 0.96 * var(--side)));
+  }
+
+  /* On a phone the logo comes to rest higher, closer to the top bar, and keeps a margin on
+     each side. */
+  .story,
+  .landing {
+    --rest: 0.3;
+    --mark: 0.86;
+  }
+
+  .landing {
+    --side: 100vw;
+  }
+
+  .pitch {
+    width: calc(100cqw - 2 * var(--gutter));
+    bottom: 24px;
+  }
+
+  /* The top bar keeps to one row: the logo, then two links. */
+  .landing-bar {
+    gap: 16px;
+    padding: 14px var(--gutter);
+  }
+
+  .landing-bar .logo {
+    width: 110px;
+  }
+
+  .landing-bar nav {
+    gap: 16px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+
+  .landing-bar nav a[href^="http"] {
+    display: none;
+  }
+
+  .pitch > p:not(.detail) {
+    margin-top: 14px;
+    font-size: 1rem;
+  }
+
+  .pitch .login {
+    margin-top: 18px;
+  }
+
+  .landing .steps {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
 }
 
 /* ---------- Phone and narrow screens ---------- */
@@ -1498,26 +1886,5 @@ button.button {
 
   .legend dd {
     margin-bottom: 6px;
-  }
-
-  .welcome {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .welcome img {
-    min-height: 0;
-    max-height: 260px;
-  }
-
-  .welcome > div {
-    padding: 24px 20px;
-  }
-
-  .signed-out {
-    padding: 24px 16px;
-  }
-
-  .signed-out > .logo {
-    width: 200px;
   }
 }
