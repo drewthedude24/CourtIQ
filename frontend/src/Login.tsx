@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import shooter from "./shooter.jpg";
 
 type Props = {
   // Called with the account's email once the server has set the login cookie.
@@ -43,19 +42,5 @@ export function LoginForm({ onLoggedIn }: Props) {
         Log in
       </button>
     </form>
-  );
-}
-
-// The login panel Studio shows until the browser is logged in: the photo beside the form.
-export default function Login({ onLoggedIn }: Props) {
-  return (
-    <section className="panel welcome">
-      <img src={shooter} alt="A player in mid-air on a jump shot, seen from behind, with the hoop ahead" />
-      <div>
-        <h2>Log in to see your sessions.</h2>
-        <p className="detail">Just your email. A new email starts a new account.</p>
-        <LoginForm onLoggedIn={onLoggedIn} />
-      </div>
-    </section>
   );
 }

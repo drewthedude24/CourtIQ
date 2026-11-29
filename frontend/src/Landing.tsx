@@ -6,6 +6,7 @@ import shooter from "./shooter.jpg";
 // The page a visitor sees before logging in. The top is one pinned screen: the photo, with
 // what the tracker would draw on it. Scrolling plays the shot (lock on the rim, follow the
 // ball, zoom into the ball until it becomes the CourtIQ mark), then the page carries on.
+// Studio passes its logo picture, and the shot ends on that instead of the drawn mark.
 
 // Where things are in the photo, in its own pixels (1100 by 1100).
 const BALL = { x: 399, y: 128, r: 56 };
@@ -34,7 +35,12 @@ function brackets(x: number, y: number, width: number, height: number, arm: numb
   );
 }
 
-export default function Landing({ onLoggedIn }: { onLoggedIn: (email: string) => void }) {
+type Props = {
+  onLoggedIn: (email: string) => void;
+  logo?: string;
+};
+
+export default function Landing({ onLoggedIn, logo }: Props) {
   const story = useRef<HTMLDivElement>(null);
   const pitch = useRef<HTMLDivElement>(null);
   const [state, setState] = useState(0);
@@ -100,10 +106,16 @@ export default function Landing({ onLoggedIn }: { onLoggedIn: (email: string) =>
           </div>
 
           <header className="landing-bar">
-            <a className="brand" href="/classic/" aria-label="CourtIQ, home">
-              <Mark />
-              <span>Court<b>IQ</b></span>
-            </a>
+            {logo ? (
+              <a className="brand" href="/" aria-label="CourtIQ, home">
+                <img className="logo" src={logo} alt="CourtIQ" width={320} height={100} />
+              </a>
+            ) : (
+              <a className="brand" href="/classic/" aria-label="CourtIQ, home">
+                <Mark />
+                <span>Court<b>IQ</b></span>
+              </a>
+            )}
             <nav aria-label="Sections">
               <a href="#how">How it works</a>
               <a href="#numbers">Numbers</a>
@@ -124,7 +136,7 @@ export default function Landing({ onLoggedIn }: { onLoggedIn: (email: string) =>
           <p className="readout" aria-hidden="true">{STATES[state]}</p>
 
           {/* The end of the zoom: the ball in the photo becomes the ball in the mark. */}
-          <Mark className="logo cut" />
+          {logo ? <img className="logo cut" src={logo} alt="" width={640} height={199} /> : <Mark className="logo cut" />}
         </div>
       </div>
 
