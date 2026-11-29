@@ -79,10 +79,11 @@ class FormPass:
     shooter's part is over, and the rest of the frames are not looked at.
     """
 
-    def __init__(self, video, frame_notes, output_path):
+    def __init__(self, video, frame_notes, output_path, on_shot):
         self.video = video     # only used to turn a kept frame into a picture
         self.frame_notes = frame_notes
         self.output_path = output_path
+        self.on_shot = on_shot  # told about each shot once its form is measured
         self.thread = ThreadPoolExecutor(max_workers=1)
         self.shots = []        # one entry per shot handed to the thread
         self.pose_model = None
@@ -146,6 +147,7 @@ class FormPass:
         }
         save_pictures(shot_number, event["form"], measured, images, self.output_path / "form")
         self.seconds += time.perf_counter() - start
+        self.on_shot(event)  # after the pictures, so they are on disk by the time it hears
 
     def finish(self, on_progress):
         """Wait for every shot."""
@@ -159,15 +161,23 @@ class FormPass:
 
 
 # main loop for each clip
-def process_vid(input_path, output_folder, on_progress=lambda stage, done, total: None):
+def process_vid(input_path, output_folder, on_progress=lambda stage, done, total: None,
+                fps=None, still_recording=None, on_shot=lambda event: None):
     """Find the shots in a video. on_progress(stage, done, total) is called as the work moves
     along: stage "detect" counts video frames, then stage "form" counts shots. The form pass
-    runs next to the detector, so by then most shots are already measured."""
+    runs next to the detector, so by then most shots are already measured.
+
+    Live session: pass still_recording (see VideoReader) to read a file that is still growing,
+    and fps, since the frame rate in a growing file's header can't be trusted. The number of
+    frames isn't known yet, so "detect" progress has None as its total.
+
+    on_shot(event) is called once when a shot is decided, and once more for that shot when its
+    form numbers are filled in (event["form"]). That second call comes from the form thread."""
     cap = cv.VideoCapture(input_path)
     if not cap.isOpened():
         raise RuntimeError(f"Could not open video: {input_path}")
 
-    fps = cap.get(cv.CAP_PROP_FPS)
+    fps = fps or cap.get(cv.CAP_PROP_FPS)
     if fps <= 0:
         cap.release()
         raise RuntimeError(f"Video has no valid FPS value: {input_path}")
@@ -178,12 +188,12 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
         cap.release()
         raise RuntimeError(f"Video has no valid frame size: {input_path}")
     inference_size = get_inference_size(source_width, source_height)
-    frame_count = int(cap.get(cv.CAP_PROP_FRAME_COUNT))
+    frame_count = None if still_recording else int(cap.get(cv.CAP_PROP_FRAME_COUNT))
     video_size = get_inference_size(source_width, source_height, OFFLINE_VIDEO_SIZE)
     # OpenCV was only asked about the video. The frames come from ffmpeg, which is faster,
     # already shrunk to the detector's size.
     cap.release()
-    video = VideoReader(input_path, *inference_size)
+    video = VideoReader(input_path, *inference_size, still_recording)
 
     output_path = Path(output_folder)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -196,7 +206,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
     frame_index = 0
     shot_events = []
     frame_notes = []  # each frame's time, balls and hoop, kept for the form pass
-    form_pass = FormPass(video, frame_notes, output_path)
+    form_pass = FormPass(video, frame_notes, output_path, on_shot)
     # The newest frames, kept as ffmpeg handed them over, for the form pass. A shot is decided
     # at most WATCH_S after the ball reaches the rim, and its form is read on the FORM_WINDOW_S before.
     recent_frames = deque(maxlen=round(fps * (FORM_WINDOW_S + WATCH_S + 0.5)))
@@ -352,6 +362,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
 
                 if shot_result["event"]:
                     shot_events.append(shot_event(shot_result))
+                    on_shot(shot_events[-1])
                     form_pass.add(shot_events[-1], recent_frames)
 
                 frame_index += 1
@@ -363,6 +374,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 make_count += last_result["result"] == "MAKE"
                 miss_count += last_result["result"] == "MISS"
                 shot_events.append(shot_event(last_result))
+                on_shot(shot_events[-1])
                 form_pass.add(shot_events[-1], recent_frames)
             while waiting:
                 finish_frame(*waiting.popleft())
