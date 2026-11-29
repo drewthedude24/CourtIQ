@@ -268,7 +268,12 @@ def measure(frames, shot_time_s):
     # Arm: the steepest it points as the ball leaves. Same idea as the knee: the wrist's height
     # over the shoulder against the arm's real length, with the straight leg as the ruler for
     # how long this shooter's arm is.
-    reach_s, highest_rise = extreme(series(frames, lambda f: arm_rise(f, arm)), release_s, reach_to, max)
+    # The arm is read on a fixed number of frames: REACH_WINDOW_S worth, the release frame first.
+    # The window ends half a frame past the last of them, so it never ends right on a frame. At
+    # 30 fps 0.3 s is exactly 9 frames, and float rounding decided whether the 10th one counted.
+    frame_s = min(later["t"] - frame["t"] for frame, later in zip(frames, frames[1:]))
+    arm_to = release_s + (round(REACH_WINDOW_S / frame_s) - 0.5) * frame_s
+    reach_s, highest_rise = extreme(series(frames, lambda f: arm_rise(f, arm)), release_s, arm_to, max)
     if highest_rise is not None:
         seen_at["arm_angle_deg"] = reach_s
         lift = highest_rise / (ARM_PER_LEG * straight)
