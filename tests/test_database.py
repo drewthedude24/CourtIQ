@@ -101,6 +101,24 @@ def test_completing_again_replaces_old_shots(user):
     assert len(database.get_session("s1", user)["shots"]) == 1
 
 
+def test_a_live_shot_is_saved_then_gets_its_form_numbers(user):
+    # The detector reports a live shot twice: first without form, then the same shot with it.
+    database.create_session("s1", user, "Live session", "/uploads/s1/input.webm")
+    database.save_shot("s1", 1, {"result": "MAKE", "timestamp_s": 2.0, "reason": "swish"})
+
+    assert database.get_session("s1", user)["shots"] == [
+        {"shot_number": 1, "result": "MAKE", "timestamp_s": 2.0, "reason": "swish", **NO_FORM},
+    ]
+
+    measured = {**shot_with_form("MAKE", knee_bend_deg=95.5, jump=0.25), "reason": "swish"}
+    database.save_shot("s1", 1, measured)
+
+    assert database.get_session("s1", user)["shots"] == [
+        {"shot_number": 1, "result": "MAKE", "timestamp_s": 2.0, "reason": "swish",
+         **NO_FORM, "knee_bend_deg": 95.5, "jump": 0.25},
+    ]
+
+
 def test_failed_session_keeps_error_message(user):
     database.create_session("s1", user, "clip.mov", "/uploads/s1/input.mov")
     database.mark_failed("s1", "model crashed")

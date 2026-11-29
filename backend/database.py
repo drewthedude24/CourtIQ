@@ -147,6 +147,33 @@ def mark_completed(session_id, output_path, events):
         connection.execute("REFRESH MATERIALIZED VIEW monthly_stats")
 
 
+def save_shot(session_id, shot_number, event):
+    # A live session saves each shot as soon as the detector decides it, so the page shows it
+    # while the session goes on. The detector reports a shot twice: first without form numbers,
+    # then the same shot with them, so the second time only the form numbers are filled in.
+    # mark_completed still rewrites every shot at the end.
+    with connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO shots (session_id, shot_number, result, timestamp_s, reason,
+                               knee_bend_deg, elbow_bend_deg, arm_angle_deg, jump, flight_time_s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (session_id, shot_number) DO UPDATE
+            SET knee_bend_deg = EXCLUDED.knee_bend_deg, elbow_bend_deg = EXCLUDED.elbow_bend_deg,
+                arm_angle_deg = EXCLUDED.arm_angle_deg, jump = EXCLUDED.jump,
+                flight_time_s = EXCLUDED.flight_time_s
+            """,
+            (
+                session_id,
+                shot_number,
+                event["result"],
+                float(event["timestamp_s"]),
+                event.get("reason"),
+                *(event.get("form", {}).get(name) for name in FORM_NUMBERS),
+            ),
+        )
+
+
 def mark_failed(session_id, error_message):
     with connect() as connection:
         connection.execute(

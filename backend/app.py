@@ -1,16 +1,18 @@
 import shutil
 import sys
+import time
 import traceback
 from datetime import date
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from .accounts import current_user, router as accounts_router
 from .database import (
@@ -26,6 +28,7 @@ from .database import (
     mark_completed,
     mark_failed,
     mark_processing,
+    save_shot,
 )
 from .fatigue import fatigue_report
 
@@ -46,6 +49,9 @@ WEB_CONFIDENCE_THRESHOLD = 0.12
 # browser asks the server again before reusing its copy, so the login check runs every time,
 # and the next person on the same browser never gets a copy the last one loaded.
 PRIVATE_FILE = {"Cache-Control": "private, no-cache"}
+# A live session whose phone has sent nothing for this long counts as stopped. Otherwise a
+# phone that went away would keep its job waiting forever, and that job blocks every upload.
+LIVE_SILENCE_S = 60
 
 UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
 RESULT_ROOT.mkdir(parents=True, exist_ok=True)
@@ -70,6 +76,9 @@ process_video = None
 # "detect" counts video frames, then "form" counts shots. Kept in memory, since it only matters
 # while the job runs and the job runs inside this same process.
 progress = {}
+# Each live session that is still recording or being read, also in memory:
+# session id -> fps, the next piece number expected, stopped, and when the last piece came.
+live = {}
 
 
 def load_vision_processor():
@@ -133,7 +142,8 @@ def public_session(session):
     }
 
 
-def run_processing_job(session_id, input_path, output_directory):
+def run_processing_job(session_id, input_path, output_directory, **live_options):
+    # live_options is empty for an upload. A live session passes fps, still_recording and on_shot.
     mark_processing(session_id)
 
     def report(stage, done, total):
@@ -143,7 +153,7 @@ def run_processing_job(session_id, input_path, output_directory):
         processor = load_vision_processor()
         # The model objects are shared, so this temporary MVP handles one job at a time.
         with vision_lock:
-            events = processor(str(input_path), str(output_directory), on_progress=report)
+            events = processor(str(input_path), str(output_directory), on_progress=report, **live_options)
         output_path = Path(output_directory) / "annotated.mp4"
         if not output_path.exists():
             raise RuntimeError("Vision processing finished without creating annotated.mp4")
@@ -153,6 +163,32 @@ def run_processing_job(session_id, input_path, output_directory):
         mark_failed(session_id, str(error))
     finally:
         progress.pop(session_id, None)
+
+
+def still_recording(session_id):
+    """True while more pieces of this live session can come: it was not stopped, and the phone
+    sent a piece in the last LIVE_SILENCE_S seconds. The detector asks this while it reads."""
+    state = live.get(session_id)
+    return (
+        state is not None
+        and not state["stopped"]
+        and time.monotonic() - state["last_piece"] < LIVE_SILENCE_S
+    )
+
+
+def run_live_job(session_id, input_path, output_directory):
+    def on_shot(event):
+        # makes + misses counts the shots decided so far, this one included, so it is the same
+        # 1, 2, 3 number that mark_completed and the form pictures give this shot.
+        save_shot(session_id, event["makes"] + event["misses"], event)
+
+    try:
+        run_processing_job(
+            session_id, input_path, output_directory, fps=live[session_id]["fps"],
+            still_recording=lambda: still_recording(session_id), on_shot=on_shot,
+        )
+    finally:
+        del live[session_id]
 
 
 @app.get("/api/health")
@@ -205,6 +241,86 @@ async def upload_video(file: UploadFile, background_tasks: BackgroundTasks, user
         output_directory,
     )
     return public_session(get_session(session_id, user["id"]))
+
+
+class LiveSettings(BaseModel):
+    fps: float
+    mime_type: str  # what the phone's MediaRecorder records, like "video/webm;codecs=vp8"
+
+
+@app.post("/api/live", status_code=201)
+def start_live_session(settings: LiveSettings, user: User):
+    # A live session: the phone records and posts the video in pieces while the detector reads it.
+    if settings.mime_type.startswith("video/mp4"):
+        extension = ".mp4"
+    elif settings.mime_type.startswith("video/webm"):
+        extension = ".webm"
+    else:
+        raise HTTPException(status_code=400, detail="Record the video as MP4 or WebM.")
+    # A growing file's own frame rate can't be trusted, so the phone says it.
+    if not 1 <= settings.fps <= 120:
+        raise HTTPException(status_code=400, detail="fps must be between 1 and 120.")
+
+    session_id = uuid4().hex
+    upload_directory = session_folder(UPLOAD_ROOT, user["id"], session_id)
+    upload_directory.mkdir(parents=True)
+    session_folder(RESULT_ROOT, user["id"], session_id).mkdir(parents=True)
+    input_path = upload_directory / f"input{extension}"
+    input_path.touch()  # Empty for now. Each piece is added to its end.
+    create_session(session_id, user["id"], "Live session", input_path.relative_to(PROJECT_ROOT))
+    live[session_id] = {"fps": settings.fps, "next": 0, "stopped": False, "last_piece": time.monotonic()}
+    return public_session(get_session(session_id, user["id"]))
+
+
+@app.post("/api/live/{session_id}/pieces/{n}")
+async def add_live_piece(session_id: str, n: int, request: Request, user: User):
+    # Piece n of the video is the whole request body. Pieces count from 0.
+    piece = await request.body()
+    # No await from here on, so two pieces can't both pass the checks before one is added.
+    session = get_session(session_id, user["id"])
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    state = live.get(session_id)
+    if state is None or not still_recording(session_id):
+        raise HTTPException(status_code=409, detail="This live session is not recording.")
+    if n > state["next"]:
+        # A piece went missing on the way. The phone is told which one to send next.
+        return JSONResponse({"next": state["next"]}, status_code=409)
+    if n == state["next"]:
+        input_path = PROJECT_ROOT / session["input_path"]
+        if input_path.stat().st_size + len(piece) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Video exceeds the temporary 1 GB upload limit.")
+        with input_path.open("ab") as video:
+            video.write(piece)
+        state["next"] += 1
+        state["last_piece"] = time.monotonic()
+        if n == 0:
+            # The detector can only open the file once it holds the first piece. A plain thread,
+            # not BackgroundTasks, because this job keeps running for the whole recording.
+            # daemon: stopping the server doesn't wait for it.
+            output_directory = session_folder(RESULT_ROOT, user["id"], session_id)
+            Thread(target=run_live_job, args=(session_id, input_path, output_directory), daemon=True).start()
+    # A piece that already came (the phone sent it again) changes nothing.
+    return {"next": state["next"]}
+
+
+@app.post("/api/live/{session_id}/stop")
+async def stop_live_session(session_id: str, user: User):
+    # No more pieces will come. The detector reads what is left, then the session completes.
+    # async like the piece route, so both run on the same thread and a stop can never land
+    # between a piece's checks and its write.
+    session = get_session(session_id, user["id"])
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    state = live.get(session_id)
+    if state is not None and state["next"] == 0:
+        # Stopped before the first piece came, so no job ever started to finish the session.
+        del live[session_id]
+        mark_failed(session_id, "No video arrived.")
+        session = get_session(session_id, user["id"])
+    elif state is not None:  # None once the job has ended. Stopping again changes nothing.
+        state["stopped"] = True
+    return public_session(session)
 
 
 @app.get("/api/sessions")
