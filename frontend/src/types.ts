@@ -43,7 +43,8 @@ export type FormSummary = FormNumbers & {
 export type Progress = {
   stage: "detect" | "form";
   done: number;
-  total: number;
+  // null while a live session records, since its length isn't known yet.
+  total: number | null;
 };
 
 // GET /api/sessions/{id}

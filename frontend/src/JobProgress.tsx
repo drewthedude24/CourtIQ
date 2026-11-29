@@ -27,7 +27,8 @@ export default function JobProgress({ filename, upload, progress }: Props) {
   const current = STAGES.findIndex((s) => s.key === stage);
   const done = upload ? upload.sent : (progress?.done ?? 0);
   const total = upload ? upload.total : (progress?.total ?? 0);
-  // Before the detector reports its first frame there is no count yet.
+  // Before the detector reports its first frame there is no count yet. A live session has a
+  // count but no total (null, so 0 here), since the video is still being recorded.
   const counted = total > 0;
   const fraction = counted ? Math.min(1, done / total) : 0;
   const percent = Math.floor(fraction * 100);
@@ -42,6 +43,7 @@ export default function JobProgress({ filename, upload, progress }: Props) {
   let doing = "Getting the detector ready";
   if (upload) doing = `Uploading, ${megabytes(done)} of ${megabytes(total)} MB`;
   else if (counted && stage === "detect") doing = `Finding shots, frame ${done.toLocaleString()} of ${total.toLocaleString()}`;
+  else if (progress && stage === "detect") doing = `Finding shots, frame ${done.toLocaleString()}`;
   else if (counted) doing = `Measuring form, shot ${done} of ${total}`;
 
   return (

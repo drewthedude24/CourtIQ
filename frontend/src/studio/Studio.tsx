@@ -7,6 +7,7 @@ import { formatDate, formatPct } from "../format";
 import type { FormTrendRow, Session, SessionStatus, SessionSummary, Shot } from "../types";
 import { uploadVideo } from "../upload";
 import Analysis from "./Analysis";
+import Live from "./Live";
 import MlTab from "./MlTab";
 import ProgressChart from "./ProgressChart";
 import logo from "./courtiq-logo.webp";
@@ -15,9 +16,10 @@ import logo from "./courtiq-logo.webp";
 
 const PENDING_STATUSES = new Set<SessionStatus>(["QUEUED", "PROCESSING"]);
 
-// `short` is the label on a phone, where all five tabs share one row.
+// `short` is the label on a phone, where all six tabs share one row.
 const TABS = [
   { id: "dashboard", label: "Dashboard", short: "Dashboard" },
+  { id: "live", label: "Live", short: "Live" },
   { id: "sessions", label: "Sessions", short: "Sessions" },
   { id: "shots", label: "Shot review", short: "Shots" },
   { id: "progress", label: "Progress", short: "Progress" },
@@ -142,6 +144,19 @@ export default function Studio() {
   function pickSession(id: string) {
     openSession(id);
     go("dashboard");
+  }
+
+  // A live session is done: open it on the dashboard, the same way a finished upload shows.
+  function openLive(id: string) {
+    loadTables();
+    pickSession(id);
+  }
+
+  // A live session stopped, or its tab was left. Making it the open session lets the poller
+  // above follow it and reload the lists once it is done, as for an upload. The tab stays.
+  function followLive(id: string) {
+    openSession(id);
+    loadTables();
   }
 
   function playShot(shot: Shot) {
@@ -294,6 +309,8 @@ export default function Studio() {
             <FormTrend rows={formTrend} shooting={false} />
           </>
         )}
+
+        {tab === "live" && <Live onDone={openLive} onEnded={followLive} />}
 
         {tab === "ml" && <MlTab numbers={numbers} />}
       </main>

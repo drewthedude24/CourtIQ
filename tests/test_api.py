@@ -376,6 +376,17 @@ def test_live_pieces_are_added_in_order_and_start_the_detector(client, live_dete
     assert status(client, session_id) == "PROCESSING"
 
 
+def test_a_job_waiting_for_the_detector_stays_queued(client, live_detector):
+    # Another job holds the detector, so this one has to wait its turn.
+    with api.vision_lock:
+        session_id = start_live(client).json()["id"]
+        send_piece(client, session_id, 0, b"aa")
+        time.sleep(0.2)  # Time for the job's thread to start and reach the lock.
+        assert status(client, session_id) == "QUEUED"
+
+    wait_for(lambda: status(client, session_id) == "PROCESSING")
+
+
 def test_a_repeated_live_piece_changes_nothing(client, live_detector):
     session_id = start_live(client).json()["id"]
     send_piece(client, session_id, 0, b"aa")
