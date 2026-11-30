@@ -18,12 +18,14 @@ does my form change when I get tired, and how much does that hurt my shooting?
 
 ## Demo
 
-[![CourtIQ demo: a live session, then the replay of every shot with its form numbers](docs/demo-thumbnail.jpg)](docs/demo.mp4)
+![CourtIQ recording live: makes and misses count up while the clip plays](docs/demo-preview.gif)
 
-Click the picture to watch (1:43). This is the live site. I fed one of my practice clips into
-the Live tab as the camera, so makes and misses show up while it records. Then I step through
-every shot's replay and form pictures, and each tab. The recording part plays at 2x and the
-server's 17 second wait at the end is cut out.
+**[Watch the full demo (1:18)](docs/demo.mp4)**
+
+This is the live site. I fed one of my practice clips into the Live tab as the camera, so
+makes and misses show up while it records. Then I step through the shot replays with their
+form pictures, and each tab. The recording plays at 4x and the server's short wait at the end
+is sped up, and the video says so when it happens.
 
 ## How it works
 
