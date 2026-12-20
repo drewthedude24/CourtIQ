@@ -63,7 +63,7 @@ HOOP_HISTORY = 30
 SURE_HOOP = 0.5
 # A gym has several hoops. A box this many hoop-widths or more from where the followed hoop was last
 # seen is another one, and is ignored while a player blocks the view.
-OTHER_HOOP = 2.0
+OTHER_HOOP = 3.0
 # The followed hoop not seen for this long: the phone was moved, so look for a hoop from scratch.
 HOOP_LOST_S = 10.0
 MAKE = "ball seen below the rim"
@@ -254,7 +254,9 @@ class RimShotDetector:
                 return abs(box[0] - last[0]) + abs(box[1] - last[1])
 
             chosen = min((hoop["bbox"] for hoop in hoops), key=distance)
-            if distance(chosen) >= OTHER_HOOP * (last[2] - last[0]):
+            # The steadied box gives the width: the last one can be a thin slice of a half-hidden hoop.
+            left, _, right, _ = self._hoop_box()
+            if distance(chosen) >= OTHER_HOOP * (right - left):
                 return
         self.hoop_boxes.append(chosen)
         self.hoop_seen_s = timestamp_s

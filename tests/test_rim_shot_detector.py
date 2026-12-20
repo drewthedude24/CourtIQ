@@ -1,6 +1,6 @@
 import pytest
 
-from vision.rim_shot_detector import RimShotDetector
+from vision.rim_shot_detector import HOOP_HISTORY, RimShotDetector
 
 FPS = 30
 # A 60x60 hoop box: its top edge (the rim line) is y=400 and its centre is x=330.
@@ -376,3 +376,14 @@ def test_hoop_not_seen_for_a_long_time_has_to_be_found_again():
     assert detector.has_hoop()
     detector.update([], 11.0)
     assert not detector.has_hoop()
+
+
+def test_one_thin_box_of_a_half_hidden_hoop_does_not_lose_the_hoop():
+    detector = RimShotDetector()
+    for i in range(HOOP_HISTORY):
+        detector.update([hoop()], i / FPS)
+    detector.update([{"class_id": 1, "confidence": 0.5, "bbox": (345, 400, 360, 460)}], HOOP_HISTORY / FPS)
+    for i in range(HOOP_HISTORY):
+        result = detector.update([hoop(shift=-20)], (HOOP_HISTORY + 1 + i) / FPS)
+
+    assert result["hoop_bbox"][0] == 280
