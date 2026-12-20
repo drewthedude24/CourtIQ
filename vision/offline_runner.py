@@ -32,6 +32,9 @@ OFFLINE_CONFIDENCE_THRESHOLD = 0.12
 # While no ball is near the rim, the detector only looks at every 6th frame. ball_path.py
 # works out where the ball was on the frames in between.
 DETECT_EVERY = 6
+# The zoomed-in look at the rim costs much less than the full frame, so it runs more often. In a dim
+# gym a blurry ball is at the rim for about 0.3 seconds and the model sees it on only some frames.
+RIM_EVERY = 2
 OFFLINE_VIDEO_CODEC = "h264"
 
 yolo_detector = YoloDetector(
@@ -325,22 +328,22 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 timestamp_s = frame_index / fps
                 t = time.perf_counter()
 
-                # On a frame the detector skipped there are no detections: the shot detector
-                # only keeps time, and ball_path.py fills in the ball later.
+                # On a frame the detector skipped there are no detections, or only those near the
+                # rim for the shot detector. ball_path.py fills in the ball later.
                 detected = full_detections is not None
                 detections, yolo_fps = [], 0
-                if detected:
+                if detected or frame_index % RIM_EVERY == 0:
                     _, detections, yolo_fps = yolo_detector.detect_frame_with_fps(
                         frame,
                         focus_regions=[shot_detector.get_focus_region(frame.shape)],
-                        full_detections=full_detections,
+                        full_detections=full_detections or [],
                     )
                 t = lap(timings, "ball_detector", t)
                 if detected:
                     ball_path.add(frame_index, detections)
                 shot_result = shot_detector.update(detections, timestamp_s)
                 frame_notes.append({
-                    "t": timestamp_s, **ball_and_hoop(detections),
+                    "t": timestamp_s, **ball_and_hoop(detections if detected else []),
                     "rim": shot_result["rim_center"], "detected": detected,
                 })
 

@@ -45,9 +45,10 @@ SURE_BALL = 0.5
 # Going up again by more than this many hoop-heights after reaching the rim is a bounce.
 BOUNCE_RISE = 0.05
 # A bounced ball can drop through the net or behind the rim, and the camera sees both the same way.
-# The net slows the ball and hides it, so it is out of sight for longer: 0.2 seconds or more in the
-# eval clips, against 0.1 for a ball falling behind the rim.
-BEHIND_RIM_S = 0.15
+# The net slows the ball. So time it from the rim line until it is this many hoop-heights below:
+# under 0.21 seconds when it fell freely behind the rim in the eval clips, 0.25 or more through the net.
+DROP_DEPTH = 0.8
+BEHIND_RIM_S = 0.22
 # A ball last seen this many hoop-heights or more above the rim line bounced high and was then lost, so
 # nobody saw it go in. In the eval clips such a ball came down behind the backboard.
 LOST_HIGH = 1.0
@@ -86,6 +87,7 @@ class RimShotDetector:
         self.lowest_y = 0.0       # the ball's lowest point on the rim, to notice it going up again
         self.bounced = False
         self.first_below = None   # where the ball was first seen below the rim: (time, x, y)
+        self.dropped_s = None     # when it was first seen DROP_DEPTH below the rim
         self.sightings_below_rim = 0
         self.shot_id = 0
         self.result = None
@@ -158,8 +160,8 @@ class RimShotDetector:
 
             if (
                 # Level with the hoop box: its bottom edge is past the rim line and it is not under the net.
-                ball_bottom >= top and y <= 1
-                and side <= RIM_SIDE_LIMIT
+                # Or straight under the rim already: a fast ball can be missed on its way past.
+                (ball_bottom >= top and y <= 1 and side <= RIM_SIDE_LIMIT or below_rim and in_hoop_width)
                 and self._shot_can_start(y, timestamp_s)
             ):
                 self.shot_id += 1
@@ -169,6 +171,7 @@ class RimShotDetector:
                 self.lowest_y = y
                 self.bounced = False
                 self.first_below = None
+                self.dropped_s = None
                 self.sightings_below_rim = 0
 
             if y < 0:
@@ -176,6 +179,7 @@ class RimShotDetector:
                     # Above the rim line, so whatever was seen below it before was not the ball going in.
                     self.last_above = (timestamp_s, x, y)
                     self.first_below = None
+                    self.dropped_s = None
                     self.sightings_below_rim = 0
                     self.bounced = self.bounced or y < self.lowest_y - BOUNCE_RISE
                     self.lowest_y = max(self.lowest_y, y)
@@ -188,6 +192,8 @@ class RimShotDetector:
                 # A make can leave the net sideways, so after the first sighting it may be beside it.
                 if self.first_below and side <= RIM_SIDE_LIMIT:
                     seen_below = True
+                    if y >= DROP_DEPTH and self.dropped_s is None:
+                        self.dropped_s = timestamp_s
         self.sightings_below_rim += seen_below
         return near_rim, fell_beside
 
@@ -206,16 +212,22 @@ class RimShotDetector:
         if fell_beside:
             return "MISS", BESIDE
         above_s, above_x, above_y = self.last_above
-        if self.sightings_below_rim >= MAKE_SIGHTINGS:
-            below_s, below_x, below_y = self.first_below
+        time_is_up = (
+            timestamp_s - max(above_s, self.shot_time_s) >= WATCH_S or timestamp_s - self.shot_time_s >= MAX_WATCH_S
+        )
+        # A bounced ball has to be seen dropping far enough to time it.
+        seen_enough = self.sightings_below_rim >= MAKE_SIGHTINGS and (not self.bounced or self.dropped_s or time_is_up)
+        if seen_enough:
+            _, below_x, below_y = self.first_below
             # Where a straight line between the two sightings crosses the rim line (y = 0).
             crossing_x = above_x + (below_x - above_x) * -above_y / (below_y - above_y)
             if abs(crossing_x) > 0.5:  # half a hoop-width: the sides of the hoop box
                 return "MISS", UNDER
-            if above_y <= -LOST_HIGH or (self.bounced and below_s - above_s < BEHIND_RIM_S):
+            fell_freely = self.bounced and self.dropped_s and self.dropped_s - above_s < BEHIND_RIM_S
+            if above_y <= -LOST_HIGH or fell_freely:
                 return "MISS", BEHIND
             return "MAKE", MAKE
-        if timestamp_s - max(above_s, self.shot_time_s) >= WATCH_S or timestamp_s - self.shot_time_s >= MAX_WATCH_S:
+        if time_is_up:
             return "MISS", NOT_SEEN
         return None, None
 

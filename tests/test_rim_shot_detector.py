@@ -387,3 +387,22 @@ def test_one_thin_box_of_a_half_hidden_hoop_does_not_lose_the_hoop():
         result = detector.update([hoop(shift=-20)], (HOOP_HISTORY + 1 + i) / FPS)
 
     assert result["hoop_bbox"][0] == 280
+
+
+def test_bounced_ball_seen_all_the_way_through_the_net_is_a_make():
+    # The net slows the ball: 0.27 seconds from the rim line to the bottom of the net, in sight all along.
+    bounce = [(330, 380), (330, 365), (330, 358), (330, 362), (330, 375), (330, 392)]
+    slow_drop = [(330, 403 + 6 * i) for i in range(1, 11)] + THROUGH_NET[2:]
+
+    events = play(RimShotDetector(), ARC_TO_RIM + bounce + slow_drop)
+
+    assert [event["result"] for event in events] == ["MAKE"]
+
+
+def test_fast_swish_never_seen_at_rim_height_is_a_make():
+    # Above the rim in one look and already under the hoop box in the next.
+    swish = [(300, 340), (315, 365), None, None, (332, 470), (333, 490)]
+
+    events = play(RimShotDetector(), swish)
+
+    assert [event["result"] for event in events] == ["MAKE"]

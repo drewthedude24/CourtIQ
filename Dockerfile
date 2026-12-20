@@ -30,12 +30,12 @@ RUN pip install --no-cache-dir -r requirements.txt \
 # OpenVINO runs the same trained models about 2x faster on a CPU, with identical detections.
 RUN pip install --no-cache-dir openvino
 
-# Convert the model to OpenVINO (next to the .pt file). vision/yolo_detector.py uses it
+# Convert the models to OpenVINO (next to the .pt files). vision/yolo_detector.py uses them
 # whenever there is no Mac GPU. dynamic=True because the code runs two image sizes.
 # Done before the code is copied, so a code change does not redo the conversion.
 COPY models models
 RUN python -c "from ultralytics import YOLO; \
-YOLO('models/basketball_yolo.pt').export(format='openvino', dynamic=True)"
+[YOLO(f'models/{name}.pt').export(format='openvino', dynamic=True) for name in ('basketball_yolo', 'rim_yolo')]"
 
 COPY db db
 COPY vision vision
