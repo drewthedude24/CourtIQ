@@ -1,6 +1,6 @@
 import pytest
 
-from vision.rim_shot_detector import RimShotDetector
+from vision.rim_shot_detector import HOOP_HISTORY, RimShotDetector
 
 FPS = 30
 # A 60x60 hoop box: its top edge (the rim line) is y=400 and its centre is x=330.
@@ -17,10 +17,10 @@ def hoop(shift=0):
     return {"class_id": 1, "confidence": 0.9, "bbox": (x1 + shift, y1, x2 + shift, y2)}
 
 
-def ball(x, y, radius=18):
+def ball(x, y, radius=18, confidence=0.8):
     return {
         "class_id": 0,
-        "confidence": 0.8,
+        "confidence": confidence,
         "bbox": (x - radius, y - radius, x + radius, y + radius),
         "center": (x, y),
     }
@@ -124,29 +124,37 @@ def test_no_hoop_means_no_shots():
     assert results[-1]["hoop_bbox"] is None
 
 
-def test_rim_crop_is_only_requested_while_a_shot_is_arriving():
+def test_every_frame_is_wanted_only_while_a_ball_is_near_the_rim():
     detector = RimShotDetector()
-    frame_shape = (1280, 720, 3)
 
     detector.update([hoop(), ball(330, 560)], 0.0)
-    assert detector.get_focus_region(frame_shape) is None
+    assert not detector.every_frame_wanted
 
-    detector.update([hoop(), ball(240, 300)], 1 / FPS)
+    # Level with the net, one hoop-width to the side: a layup on its way up.
+    detector.update([hoop(), ball(270, 440)], 1 / FPS)
+    assert detector.every_frame_wanted
+
+
+def test_focus_region_covers_the_hoop_with_room_around_it():
+    detector = RimShotDetector()
+    frame_shape = (1280, 720, 3)
+    assert detector.get_focus_region(frame_shape) is None  # no hoop seen yet
+
+    detector.update([hoop()], 0.0)
     x1, y1, x2, y2 = detector.get_focus_region(frame_shape)
-    # The crop covers the hoop box with room around it.
     assert x1 < 300 and x2 > 360 and y1 < 400 and y2 > 460
 
 
 def test_ball_at_the_rim_long_after_being_high_is_not_a_shot():
     # High in the air, out of sight for 2 seconds, then at rim level (a rebound being carried).
-    path = [(240, 300)] + NO_BALL + [(330, 390), (330, 430), (330, 445)]
+    path = [(240, 300)] + NO_BALL + [(330, 405), (330, 430), (330, 445)]
 
     assert play(RimShotDetector(), path) == []
 
 
 def test_ball_high_on_the_far_side_of_the_picture_does_not_start_a_shot():
     # 6 hoop-widths to the left: too far away to be this hoop's shot one frame later.
-    path = [(-30, 300), (330, 390), (330, 430), (330, 445)]
+    path = [(-30, 300), (330, 405), (330, 430), (330, 445)]
 
     assert play(RimShotDetector(), path) == []
 
@@ -176,7 +184,7 @@ def test_ball_falling_behind_the_rim_after_a_small_bounce_is_a_miss():
     events = play(RimShotDetector(), ARC_TO_RIM + pop_up + THROUGH_NET + NO_BALL)
 
     assert [event["result"] for event in events] == ["MISS"]
-    assert events[0]["reason"] == "ball bounced up off the rim"
+    assert events[0]["reason"] == "ball bounced and fell behind the rim"
 
 
 def test_ball_bouncing_high_then_dropping_behind_the_backboard_is_a_miss():
@@ -194,8 +202,9 @@ def test_ball_bouncing_high_then_dropping_behind_the_backboard_is_a_miss():
 def test_ball_rolling_on_the_rim_then_dropping_in_is_still_a_make():
     # Rolling on the rim keeps the ball's centre about one ball radius (0.25 hoop-heights) above the rim line.
     roll = [(320 + 2 * i, 385) for i in range(10)]
+    in_the_net = [None] * 5
 
-    events = play(RimShotDetector(), ARC_TO_RIM + roll + THROUGH_NET)
+    events = play(RimShotDetector(), ARC_TO_RIM + roll + in_the_net + THROUGH_NET)
 
     assert [event["result"] for event in events] == ["MAKE"]
 
@@ -248,3 +257,152 @@ def test_a_flat_box_at_the_rim_is_not_a_ball_and_does_not_start_a_shot():
         result = detector.update([hoop(), ball(240, 200), strip], i / FPS)
 
     assert result["status"] == "WAITING"
+
+
+# A layup goes up beside the rim and clears the rim line by only 0.4 hoop-heights (24 px).
+LAYUP_UP = [(290, 500), (295, 460), (300, 425), (307, 395), (314, 380), (320, 376)]
+# The net hides the ball for 0.2 seconds before it drops out.
+INTO_THE_NET = [(325, 382), (330, 392)] + [None] * 5 + THROUGH_NET
+
+
+def test_layup_that_barely_clears_the_rim_is_a_make():
+    events = play(RimShotDetector(), LAYUP_UP + INTO_THE_NET)
+
+    assert [event["result"] for event in events] == ["MAKE"]
+
+
+def test_layup_that_rolls_off_the_side_is_a_miss():
+    roll_off = [(335, 382), (350, 385), (362, 395), (372, 420), (380, 450), (386, 490)]
+
+    events = play(RimShotDetector(), LAYUP_UP + roll_off + NO_BALL)
+
+    assert [event["result"] for event in events] == ["MISS"]
+    assert events[0]["reason"] == "ball fell beside the net"
+
+
+def test_tip_in_after_a_miss_is_a_second_shot():
+    # The miss falls off the left side, is caught next to the net and goes straight back up.
+    off_the_rim = [(300, 385), (285, 400), (275, 425), (270, 455), (268, 480)]
+    caught = [(268, 500)] * 20
+
+    events = play(RimShotDetector(), ARC_TO_RIM + off_the_rim + caught + LAYUP_UP + INTO_THE_NET)
+
+    assert [event["result"] for event in events] == ["MISS", "MAKE"]
+    assert events[1]["shot_time_s"] - events[0]["shot_time_s"] < 1.5
+
+
+def test_ball_bouncing_on_the_rim_then_dropping_in_is_a_make():
+    # Pops up 0.7 hoop-heights, comes back down and goes in. The net slows it, so it is out of
+    # sight for 0.2 seconds. The same bounce falling behind the rim is seen again at once (the test above).
+    bounce = [(330, 380), (330, 365), (330, 358), (330, 362), (330, 375), (330, 392)]
+
+    events = play(RimShotDetector(), ARC_TO_RIM + bounce + [None] * 6 + THROUGH_NET)
+
+    assert [event["result"] for event in events] == ["MAKE"]
+
+
+def test_airball_that_passes_under_the_rim_is_a_miss():
+    # Short: it drops past rim level left of the hoop and is first seen again in front of the net.
+    airball = [(210, 310), (250, 350), (285, 392), (318, 440), (350, 490)]
+
+    events = play(RimShotDetector(), airball + NO_BALL)
+
+    assert [event["result"] for event in events] == ["MISS"]
+
+
+def test_weak_box_above_the_rim_does_not_start_a_shot():
+    # The zoomed-in crop calls bits of the background a ball, with low confidence.
+    detector = RimShotDetector()
+    for i in range(10):
+        detector.update([hoop(), ball(300, 300, confidence=0.3), ball(330, 560)], i / FPS)
+    result = detector.update([hoop(), ball(330, 430)], 10 / FPS)
+
+    assert result["status"] == "WAITING"
+
+
+def test_a_ball_that_stays_on_the_rim_is_decided_in_the_end():
+    # Seen above the rim line for five seconds: the watch can't go on for ever, because the
+    # runner only keeps the last few seconds of frames for the form numbers.
+    stuck = [(330, 385)] * (5 * FPS)
+
+    events = play(RimShotDetector(), ARC_TO_RIM + stuck)
+
+    assert events[0]["result"] == "MISS"
+
+
+def test_stays_on_its_hoop_when_only_another_hoop_is_seen_for_a_while():
+    # A gym with two hoops: a player blocks the one being followed for two seconds.
+    detector = RimShotDetector()
+    for i in range(FPS):
+        detector.update([hoop(), hoop(shift=500)], i / FPS)
+    for i in range(FPS, 3 * FPS):
+        result = detector.update([hoop(shift=500)], i / FPS)
+
+    assert result["hoop_bbox"] == list(HOOP_BOX)
+
+
+def test_finds_the_hoop_again_after_the_phone_is_moved():
+    detector = RimShotDetector()
+    detector.update([hoop()], 0.0)
+    detector.update([hoop(shift=500)], 11.0)
+
+    assert detector.update([hoop(shift=500)], 11.1)["hoop_bbox"] == [800, 400, 860, 460]
+
+
+def test_keeps_up_with_a_hoop_that_drifts_far_in_a_handheld_video():
+    # 5 px a frame for three seconds: the average of the last boxes lags more than a hoop-width behind.
+    detector = RimShotDetector()
+    for i in range(3 * FPS):
+        result = detector.update([hoop(shift=5 * i)], i / FPS)
+
+    assert result["hoop_bbox"][0] > 300 + 5 * 60
+
+
+def test_a_faint_hoop_is_not_followed():
+    # On a far, small hoop the model once called part of a building a hoop, with low confidence.
+    detector = RimShotDetector()
+    detector.update([{**hoop(shift=-200), "confidence": 0.2}], 0.0)
+    assert not detector.has_hoop()
+
+    detector.update([hoop()], 0.1)
+    assert detector.has_hoop()
+
+
+def test_hoop_not_seen_for_a_long_time_has_to_be_found_again():
+    detector = RimShotDetector()
+    detector.update([hoop()], 0.0)
+
+    detector.update([], 9.0)
+    assert detector.has_hoop()
+    detector.update([], 11.0)
+    assert not detector.has_hoop()
+
+
+def test_one_thin_box_of_a_half_hidden_hoop_does_not_lose_the_hoop():
+    detector = RimShotDetector()
+    for i in range(HOOP_HISTORY):
+        detector.update([hoop()], i / FPS)
+    detector.update([{"class_id": 1, "confidence": 0.5, "bbox": (345, 400, 360, 460)}], HOOP_HISTORY / FPS)
+    for i in range(HOOP_HISTORY):
+        result = detector.update([hoop(shift=-20)], (HOOP_HISTORY + 1 + i) / FPS)
+
+    assert result["hoop_bbox"][0] == 280
+
+
+def test_bounced_ball_seen_all_the_way_through_the_net_is_a_make():
+    # The net slows the ball: 0.27 seconds from the rim line to the bottom of the net, in sight all along.
+    bounce = [(330, 380), (330, 365), (330, 358), (330, 362), (330, 375), (330, 392)]
+    slow_drop = [(330, 403 + 6 * i) for i in range(1, 11)] + THROUGH_NET[2:]
+
+    events = play(RimShotDetector(), ARC_TO_RIM + bounce + slow_drop)
+
+    assert [event["result"] for event in events] == ["MAKE"]
+
+
+def test_fast_swish_never_seen_at_rim_height_is_a_make():
+    # Above the rim in one look and already under the hoop box in the next.
+    swish = [(300, 340), (315, 365), None, None, (332, 470), (333, 490)]
+
+    events = play(RimShotDetector(), swish)
+
+    assert [event["result"] for event in events] == ["MAKE"]

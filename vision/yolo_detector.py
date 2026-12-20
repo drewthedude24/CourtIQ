@@ -26,6 +26,8 @@ class YoloDetector():
     def __init__(
         self,
         model="models/basketball_yolo.pt",
+        # The same model, trained further on dim and blurry balls. Only for the zoomed-in look at the rim.
+        rim_model="models/rim_yolo.pt",
         confidence_threshold=0.6,
         # Mac GPU when there is one, CPU otherwise (Linux and Docker).
         device="mps" if torch.backends.mps.is_available() else "cpu",
@@ -33,11 +35,10 @@ class YoloDetector():
         focus_image_size=640,
         focus_skip_confidence=0.45,
     ):
-        model = model_for_this_machine(model)
-        self.model = YOLO(model, task="detect")
-        # A second copy of the same model. One copy can only run one picture at a time, and
-        # offline_runner runs the next frame's full-frame pass while this frame's crops run.
-        self.full_frame_model = YOLO(model, task="detect")
+        self.model = YOLO(model_for_this_machine(rim_model), task="detect")
+        # Two models, so offline_runner can run the next frame's full-frame pass while this frame's
+        # crops run. The one for the full frame is better at finding a far hoop.
+        self.full_frame_model = YOLO(model_for_this_machine(model), task="detect")
         self.conf = confidence_threshold
         self.device = device
         self.image_size = image_size
@@ -53,11 +54,11 @@ class YoloDetector():
         return annotated_frame
     """
 
-    def detect_full_frame(self, frame):
+    def detect_full_frame(self, frame, image_size=None):
         """Only the full-frame pass. It needs nothing from earlier frames, so it can run ahead."""
         results = self.full_frame_model.predict(
             frame,
-            imgsz=self.image_size,
+            imgsz=image_size or self.image_size,
             verbose=False,
             conf=self.conf,
             device=self.device,

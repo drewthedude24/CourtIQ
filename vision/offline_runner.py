@@ -10,7 +10,7 @@ import torch
 
 from yolo_detector import YoloDetector
 from ball_path import LAG, BallPath
-from rim_shot_detector import WATCH_S, RimShotDetector
+from rim_shot_detector import MAX_WATCH_S, RimShotDetector
 from pose_model import PoseModel
 from shot_form import FORM_WINDOW_S, IN_THE_AIR_S, ball_and_hoop, ball_in_hand, measure
 from form_pictures import save_pictures
@@ -25,10 +25,16 @@ OFFLINE_INFERENCE_SIZE = (1280, 720)
 OFFLINE_VIDEO_SIZE = (960, 540)
 OFFLINE_YOLO_IMAGE_SIZE = 640
 OFFLINE_FOCUS_IMAGE_SIZE = 448
+# Until the hoop is found, the full frame is looked at in this size. A hoop far from the camera is too
+# small to see at 640. Once it is found, the zoomed-in crop around it is enough to keep following it.
+FIND_HOOP_IMAGE_SIZE = 960
 OFFLINE_CONFIDENCE_THRESHOLD = 0.12
-# While no shot is on its way, the detector only looks at every 4th frame. ball_path.py
+# While no ball is near the rim, the detector only looks at every 6th frame. ball_path.py
 # works out where the ball was on the frames in between.
-DETECT_EVERY = 4
+DETECT_EVERY = 6
+# The zoomed-in look at the rim costs much less than the full frame, so it runs more often. In a dim
+# gym a blurry ball is at the rim for about 0.3 seconds and the model sees it on only some frames.
+RIM_EVERY = 2
 OFFLINE_VIDEO_CODEC = "h264"
 
 yolo_detector = YoloDetector(
@@ -208,8 +214,8 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
     frame_notes = []  # each frame's time, balls and hoop, kept for the form pass
     form_pass = FormPass(video, frame_notes, output_path, on_shot)
     # The newest frames, kept as ffmpeg handed them over, for the form pass. A shot is decided
-    # at most WATCH_S after the ball reaches the rim, and its form is read on the FORM_WINDOW_S before.
-    recent_frames = deque(maxlen=round(fps * (FORM_WINDOW_S + WATCH_S + 0.5)))
+    # at most MAX_WATCH_S after the ball reaches the rim, and its form is read on the FORM_WINDOW_S before.
+    recent_frames = deque(maxlen=round(fps * (FORM_WINDOW_S + MAX_WATCH_S + 0.5)))
     make_count = 0
     miss_count = 0
 
@@ -256,7 +262,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
     # frame before. The zoomed-in rim crop does (it follows the rim), so it stays in the loop.
     ahead_timings = {"read_resize": 0.0, "ball_detector": 0.0}
 
-    def read_frame(detect):
+    def read_frame(detect, find_hoop):
         """The next frame and its full-frame detections (None when `detect` is False).
         None at the end of the video."""
         t = time.perf_counter()
@@ -265,7 +271,8 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
             return None
         frame = video.picture(yuv)
         t = lap(ahead_timings, "read_resize", t)
-        full_detections = yolo_detector.detect_full_frame(frame) if detect else None
+        image_size = FIND_HOOP_IMAGE_SIZE if find_hoop else None
+        full_detections = yolo_detector.detect_full_frame(frame, image_size) if detect else None
         lap(ahead_timings, "ball_detector", t)
         return yuv, frame, full_detections
 
@@ -293,7 +300,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
         lap(timings, "json_write", t)
 
     reader = ThreadPoolExecutor(max_workers=1)
-    next_frames = reader.submit(read_frame, True)
+    next_frames = reader.submit(read_frame, True, True)
 
     try:
         with (output_path / "frames.jsonl").open("w", encoding="utf-8") as json_file:
@@ -308,10 +315,11 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 if frames is None:
                     break
                 # The detector looks at every DETECT_EVERY-th frame, and at every frame while a
-                # shot is on its way to the rim. The helper has to be told one frame early.
+                # ball is near the rim or on its way there. The helper has to be told one frame early.
                 next_frames = reader.submit(
                     read_frame,
-                    (frame_index + 1) % DETECT_EVERY == 0 or shot_detector.rim_crop_wanted,
+                    (frame_index + 1) % DETECT_EVERY == 0 or shot_detector.every_frame_wanted,
+                    not shot_detector.has_hoop(),
                 )
                 yuv, frame, full_detections = frames
                 recent_frames.append((frame_index, yuv))
@@ -320,22 +328,22 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 timestamp_s = frame_index / fps
                 t = time.perf_counter()
 
-                # On a frame the detector skipped there are no detections: the shot detector
-                # only keeps time, and ball_path.py fills in the ball later.
+                # On a frame the detector skipped there are no detections, or only those near the
+                # rim for the shot detector. ball_path.py fills in the ball later.
                 detected = full_detections is not None
                 detections, yolo_fps = [], 0
-                if detected:
+                if detected or frame_index % RIM_EVERY == 0:
                     _, detections, yolo_fps = yolo_detector.detect_frame_with_fps(
                         frame,
                         focus_regions=[shot_detector.get_focus_region(frame.shape)],
-                        full_detections=full_detections,
+                        full_detections=full_detections or [],
                     )
                 t = lap(timings, "ball_detector", t)
                 if detected:
                     ball_path.add(frame_index, detections)
                 shot_result = shot_detector.update(detections, timestamp_s)
                 frame_notes.append({
-                    "t": timestamp_s, **ball_and_hoop(detections),
+                    "t": timestamp_s, **ball_and_hoop(detections if detected else []),
                     "rim": shot_result["rim_center"], "detected": detected,
                 })
 

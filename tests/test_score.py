@@ -1,4 +1,4 @@
-from eval.score import match_shots
+from eval.score import count_by_kind, match_shots
 
 
 def test_pairs_nearby_shots_and_counts_missed_and_false():
@@ -22,3 +22,13 @@ def test_each_detection_is_used_once_and_closest_wins():
     assert pairs == [((11.0, "MISS"), (10.9, "MISS"))]
     assert missed == [(10.0, "MAKE")]
     assert false == []
+
+
+def test_counts_found_and_right_shots_for_each_kind():
+    kinds = {10.0: "layup", 20.0: "layup", 30.0: "jumper"}
+    pairs = [((10.0, "MAKE"), (10.2, "MAKE")), ((30.0, "MISS"), (30.1, "MAKE"))]
+
+    counts = count_by_kind(kinds, pairs, missed=[(20.0, "MISS")])
+
+    # [real shots, found, make/miss right]
+    assert counts == {"layup": [2, 1, 1], "jumper": [1, 1, 0]}
