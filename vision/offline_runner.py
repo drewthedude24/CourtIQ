@@ -10,7 +10,7 @@ import torch
 
 from yolo_detector import YoloDetector
 from ball_path import LAG, BallPath
-from rim_shot_detector import WATCH_S, RimShotDetector
+from rim_shot_detector import MAX_WATCH_S, RimShotDetector
 from pose_model import PoseModel
 from shot_form import FORM_WINDOW_S, IN_THE_AIR_S, ball_and_hoop, ball_in_hand, measure
 from form_pictures import save_pictures
@@ -26,7 +26,7 @@ OFFLINE_VIDEO_SIZE = (960, 540)
 OFFLINE_YOLO_IMAGE_SIZE = 640
 OFFLINE_FOCUS_IMAGE_SIZE = 448
 OFFLINE_CONFIDENCE_THRESHOLD = 0.12
-# While no shot is on its way, the detector only looks at every 4th frame. ball_path.py
+# While no ball is near the rim, the detector only looks at every 4th frame. ball_path.py
 # works out where the ball was on the frames in between.
 DETECT_EVERY = 4
 OFFLINE_VIDEO_CODEC = "h264"
@@ -208,8 +208,8 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
     frame_notes = []  # each frame's time, balls and hoop, kept for the form pass
     form_pass = FormPass(video, frame_notes, output_path, on_shot)
     # The newest frames, kept as ffmpeg handed them over, for the form pass. A shot is decided
-    # at most WATCH_S after the ball reaches the rim, and its form is read on the FORM_WINDOW_S before.
-    recent_frames = deque(maxlen=round(fps * (FORM_WINDOW_S + WATCH_S + 0.5)))
+    # at most MAX_WATCH_S after the ball reaches the rim, and its form is read on the FORM_WINDOW_S before.
+    recent_frames = deque(maxlen=round(fps * (FORM_WINDOW_S + MAX_WATCH_S + 0.5)))
     make_count = 0
     miss_count = 0
 
@@ -308,10 +308,10 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 if frames is None:
                     break
                 # The detector looks at every DETECT_EVERY-th frame, and at every frame while a
-                # shot is on its way to the rim. The helper has to be told one frame early.
+                # ball is near the rim or on its way there. The helper has to be told one frame early.
                 next_frames = reader.submit(
                     read_frame,
-                    (frame_index + 1) % DETECT_EVERY == 0 or shot_detector.rim_crop_wanted,
+                    (frame_index + 1) % DETECT_EVERY == 0 or shot_detector.every_frame_wanted,
                 )
                 yuv, frame, full_detections = frames
                 recent_frames.append((frame_index, yuv))
