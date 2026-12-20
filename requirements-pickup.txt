@@ -1,0 +1,5 @@
+# Only for running the pickup "who shot" models (vision/pickup/detect.py). Not in the server's
+# Docker image, because they are too slow for it. See docs/pickup-who-shot.md.
+-r requirements.txt
+# Gives a picture of a person 512 numbers that tell people apart.
+reid>=0.1,<1
