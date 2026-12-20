@@ -29,9 +29,9 @@ OFFLINE_FOCUS_IMAGE_SIZE = 448
 # small to see at 640. Once it is found, the zoomed-in crop around it is enough to keep following it.
 FIND_HOOP_IMAGE_SIZE = 960
 OFFLINE_CONFIDENCE_THRESHOLD = 0.12
-# While no ball is near the rim, the detector only looks at every 4th frame. ball_path.py
+# While no ball is near the rim, the detector only looks at every 6th frame. ball_path.py
 # works out where the ball was on the frames in between.
-DETECT_EVERY = 4
+DETECT_EVERY = 6
 OFFLINE_VIDEO_CODEC = "h264"
 
 yolo_detector = YoloDetector(

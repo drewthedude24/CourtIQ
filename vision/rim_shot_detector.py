@@ -57,7 +57,7 @@ COOLDOWN_S = {"MAKE": 2.0, "MISS": 0.8}
 # How long MAKE or MISS stays on the video.
 RESULT_DISPLAY_S = 4.0
 # The rim line is steadied with the median of this many hoop boxes: a second of video while a shot
-# is arriving, and up to four seconds while the detector is skipping frames.
+# is arriving, and up to six seconds while the detector is skipping frames.
 HOOP_HISTORY = 30
 # Start following a hoop only when the model is this sure of it.
 SURE_HOOP = 0.5
