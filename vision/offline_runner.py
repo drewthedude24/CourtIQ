@@ -25,6 +25,9 @@ OFFLINE_INFERENCE_SIZE = (1280, 720)
 OFFLINE_VIDEO_SIZE = (960, 540)
 OFFLINE_YOLO_IMAGE_SIZE = 640
 OFFLINE_FOCUS_IMAGE_SIZE = 448
+# Until the hoop is found, the full frame is looked at in this size. A hoop far from the camera is too
+# small to see at 640. Once it is found, the zoomed-in crop around it is enough to keep following it.
+FIND_HOOP_IMAGE_SIZE = 960
 OFFLINE_CONFIDENCE_THRESHOLD = 0.12
 # While no ball is near the rim, the detector only looks at every 4th frame. ball_path.py
 # works out where the ball was on the frames in between.
@@ -256,7 +259,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
     # frame before. The zoomed-in rim crop does (it follows the rim), so it stays in the loop.
     ahead_timings = {"read_resize": 0.0, "ball_detector": 0.0}
 
-    def read_frame(detect):
+    def read_frame(detect, find_hoop):
         """The next frame and its full-frame detections (None when `detect` is False).
         None at the end of the video."""
         t = time.perf_counter()
@@ -265,7 +268,8 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
             return None
         frame = video.picture(yuv)
         t = lap(ahead_timings, "read_resize", t)
-        full_detections = yolo_detector.detect_full_frame(frame) if detect else None
+        image_size = FIND_HOOP_IMAGE_SIZE if find_hoop else None
+        full_detections = yolo_detector.detect_full_frame(frame, image_size) if detect else None
         lap(ahead_timings, "ball_detector", t)
         return yuv, frame, full_detections
 
@@ -293,7 +297,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
         lap(timings, "json_write", t)
 
     reader = ThreadPoolExecutor(max_workers=1)
-    next_frames = reader.submit(read_frame, True)
+    next_frames = reader.submit(read_frame, True, True)
 
     try:
         with (output_path / "frames.jsonl").open("w", encoding="utf-8") as json_file:
@@ -312,6 +316,7 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 next_frames = reader.submit(
                     read_frame,
                     (frame_index + 1) % DETECT_EVERY == 0 or shot_detector.every_frame_wanted,
+                    not shot_detector.has_hoop(),
                 )
                 yuv, frame, full_detections = frames
                 recent_frames.append((frame_index, yuv))

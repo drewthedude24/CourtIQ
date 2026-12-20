@@ -46,10 +46,10 @@ SURE_BALL = 0.5
 BOUNCE_RISE = 0.05
 # A bounced ball can drop through the net or behind the rim, and the camera sees both the same way.
 # The net slows the ball and hides it, so it is out of sight for longer: 0.2 seconds or more in the
-# test clips, against 0.1 for a ball falling behind the rim.
+# eval clips, against 0.1 for a ball falling behind the rim.
 BEHIND_RIM_S = 0.15
 # A ball last seen this many hoop-heights or more above the rim line bounced high and was then lost, so
-# nobody saw it go in. In the test clips such a ball came down behind the backboard.
+# nobody saw it go in. In the eval clips such a ball came down behind the backboard.
 LOST_HIGH = 1.0
 # Wait before counting a new shot. A putback comes right after a miss. After a make the
 # ball has to be picked up first.
@@ -59,9 +59,11 @@ RESULT_DISPLAY_S = 4.0
 # The rim line is steadied with the median of this many hoop boxes: a second of video while a shot
 # is arriving, and up to four seconds while the detector is skipping frames.
 HOOP_HISTORY = 30
-# A gym has several hoops. A box this many hoop-widths or more away from the hoop being followed is
-# another one, and is ignored while a player blocks the view.
-OTHER_HOOP = 1.0
+# Start following a hoop only when the model is this sure of it.
+SURE_HOOP = 0.5
+# A gym has several hoops. A box this many hoop-widths or more from where the followed hoop was last
+# seen is another one, and is ignored while a player blocks the view.
+OTHER_HOOP = 2.0
 # The followed hoop not seen for this long: the phone was moved, so look for a hoop from scratch.
 HOOP_LOST_S = 10.0
 MAKE = "ball seen below the rim"
@@ -234,24 +236,31 @@ class RimShotDetector:
         )
 
     def _update_hoop(self, detections, timestamp_s):
+        if self.hoop_boxes and not self.watching and timestamp_s - self.hoop_seen_s > HOOP_LOST_S:
+            self.hoop_boxes.clear()
         hoops = [detection for detection in detections if detection["class_id"] == 1]
         if not hoops:
             return
-        if self.hoop_boxes and timestamp_s - self.hoop_seen_s > HOOP_LOST_S:
-            self.hoop_boxes.clear()
-        current = self._hoop_box()
-        if current is None:
-            chosen = max(hoops, key=lambda hoop: hoop["confidence"])["bbox"]
+        if not self.hoop_boxes:
+            best = max(hoops, key=lambda hoop: hoop["confidence"])
+            if best["confidence"] < SURE_HOOP:
+                return
+            chosen = best["bbox"]
         else:
             # With two hoops in view, stay on the one already being followed.
+            last = self.hoop_boxes[-1]
+
             def distance(box):
-                return abs(box[0] - current[0]) + abs(box[1] - current[1])
+                return abs(box[0] - last[0]) + abs(box[1] - last[1])
 
             chosen = min((hoop["bbox"] for hoop in hoops), key=distance)
-            if distance(chosen) >= OTHER_HOOP * (current[2] - current[0]):
+            if distance(chosen) >= OTHER_HOOP * (last[2] - last[0]):
                 return
         self.hoop_boxes.append(chosen)
         self.hoop_seen_s = timestamp_s
+
+    def has_hoop(self):
+        return bool(self.hoop_boxes)
 
     def _hoop_box(self):
         if not self.hoop_boxes:

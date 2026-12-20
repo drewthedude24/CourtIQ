@@ -347,3 +347,32 @@ def test_finds_the_hoop_again_after_the_phone_is_moved():
     detector.update([hoop(shift=500)], 11.0)
 
     assert detector.update([hoop(shift=500)], 11.1)["hoop_bbox"] == [800, 400, 860, 460]
+
+
+def test_keeps_up_with_a_hoop_that_drifts_far_in_a_handheld_video():
+    # 5 px a frame for three seconds: the average of the last boxes lags more than a hoop-width behind.
+    detector = RimShotDetector()
+    for i in range(3 * FPS):
+        result = detector.update([hoop(shift=5 * i)], i / FPS)
+
+    assert result["hoop_bbox"][0] > 300 + 5 * 60
+
+
+def test_a_faint_hoop_is_not_followed():
+    # On a far, small hoop the model once called part of a building a hoop, with low confidence.
+    detector = RimShotDetector()
+    detector.update([{**hoop(shift=-200), "confidence": 0.2}], 0.0)
+    assert not detector.has_hoop()
+
+    detector.update([hoop()], 0.1)
+    assert detector.has_hoop()
+
+
+def test_hoop_not_seen_for_a_long_time_has_to_be_found_again():
+    detector = RimShotDetector()
+    detector.update([hoop()], 0.0)
+
+    detector.update([], 9.0)
+    assert detector.has_hoop()
+    detector.update([], 11.0)
+    assert not detector.has_hoop()

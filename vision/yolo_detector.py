@@ -53,11 +53,11 @@ class YoloDetector():
         return annotated_frame
     """
 
-    def detect_full_frame(self, frame):
+    def detect_full_frame(self, frame, image_size=None):
         """Only the full-frame pass. It needs nothing from earlier frames, so it can run ahead."""
         results = self.full_frame_model.predict(
             frame,
-            imgsz=self.image_size,
+            imgsz=image_size or self.image_size,
             verbose=False,
             conf=self.conf,
             device=self.device,
