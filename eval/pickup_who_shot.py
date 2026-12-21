@@ -2,10 +2,10 @@
 
 Run from the project root:  python -m eval.pickup_who_shot
 Reads the hand-checked labels in eval/pickup_*.csv, runs the models on video/youtube/xQlSrT6644E.mp4
-(about an hour on a Mac) and prints how often the right player was named.
+(about 7 minutes on a Mac) and prints how often the right player was named.
 
 python -m eval.pickup_who_shot --replay  skips the video: it scores the boxes a full run saved in
-eval/output/. Seconds instead of an hour.
+eval/output/. Seconds instead of minutes.
 
 The user's taps come from the labels: the first three clear boxes of each player are marked 1, 2, 3
 in the "tapped" column of pickup_players.csv. It scores one tap per player, then all three.
@@ -56,7 +56,8 @@ def main():
         from vision.pickup.detect import detect
 
         FOUND_PATH.parent.mkdir(parents=True, exist_ok=True)
-        detect(VIDEO_PATH, FOUND_PATH)
+        detect(VIDEO_PATH, FOUND_PATH, [float(shot["time_s"]) for shot in read_csv("pickup_shooters.csv")],
+               [int(label["frame"]) for label in read_csv("pickup_players.csv") if label["tapped"]])
     found = dict(np.load(FOUND_PATH))
     for taps in (1, 3):
         score(found, taps)
@@ -72,6 +73,9 @@ def score(found, taps):
             tapped.setdefault(label["player"], []).append(find_box(found, label))
         else:
             others.append(label)
+    # Only frames near a shot or tapped were looked at, so only the labels on them can be named.
+    looked_at = set(found["frames_run"].tolist())
+    others = [label for label in others if int(label["frame"]) in looked_at]
     tracks, names = name_people(found, tapped, cuts)
     shooters = find_shooters(found, tracks, names, [float(shot["time_s"]) for shot in shots], cuts)
 
