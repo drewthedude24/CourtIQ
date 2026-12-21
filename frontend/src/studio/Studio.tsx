@@ -16,6 +16,10 @@ import logo from "./courtiq-logo.webp";
 
 const PENDING_STATUSES = new Set<SessionStatus>(["QUEUED", "PROCESSING"]);
 
+// Still being processed, or a pickup game whose shooters are still being named.
+const isPending = (session: Session) =>
+  PENDING_STATUSES.has(session.status) || (session.who_shot_status !== null && PENDING_STATUSES.has(session.who_shot_status));
+
 // `short` is the label on a phone, where all six tabs share one row.
 const TABS = [
   { id: "dashboard", label: "Dashboard", short: "Dashboard" },
@@ -43,6 +47,8 @@ export default function Studio() {
   const [session, setSession] = useState<Session | null>(null);
   const [upload, setUpload] = useState<{ name: string; sent: number; total: number } | null>(null);
   const [failed, setFailed] = useState(false);
+  // The "Pickup game" checkbox, shared by the upload buttons and the Live tab.
+  const [pickup, setPickup] = useState(false);
   // A shot to play, picked on the Shot review tab. `at` makes picking the same shot twice count.
   const [request, setRequest] = useState<{ sessionId: string; shot: Shot; at: number } | null>(null);
 
@@ -85,28 +91,34 @@ export default function Studio() {
     });
   }, [account]);
 
-  // While the open session is being processed, ask the server about it every second.
+  // While the open session is being processed, or its shooters are being named, ask the server
+  // about it every second.
   useEffect(() => {
-    if (!session || !PENDING_STATUSES.has(session.status)) return undefined;
+    if (!session || !isPending(session)) return undefined;
+    let left = false; // Another session was opened while this one's answer was on its way.
     const timer = window.setTimeout(async () => {
-      const next = await openSession(session.id);
-      // It just finished, so reload the lists to show its numbers everywhere.
-      if (next && !PENDING_STATUSES.has(next.status)) loadTables();
+      const next = await load<Session>(`/api/sessions/${session.id}`).catch(() => null);
+      if (left) return;
+      setFailed(!next);
+      // No answer: keep the old one, as a copy, so this asks again in a second.
+      setSession(next ?? { ...session });
+      // A step just finished, so reload the lists to show its numbers everywhere.
+      if (next && (next.status !== session.status || !isPending(next))) loadTables();
     }, 1000);
-    return () => window.clearTimeout(timer);
+    return () => {
+      left = true;
+      window.clearTimeout(timer);
+    };
   }, [session]);
 
-  async function openSession(id: string): Promise<Session | null> {
+  async function openSession(id: string) {
     try {
       const response = await fetch(`/api/sessions/${id}`);
       if (!response.ok) throw new Error("Session request failed");
-      const next: Session = await response.json();
-      setSession(next);
+      setSession(await response.json());
       setFailed(false);
-      return next;
     } catch {
       setFailed(true);
-      return null;
     }
   }
 
@@ -119,7 +131,8 @@ export default function Studio() {
     setFailed(false);
     setSession(null);
     try {
-      setSession(await uploadVideo(file, (sent, total) => setUpload({ name: file.name, sent, total })));
+      setSession(await uploadVideo(file, (sent, total) => setUpload({ name: file.name, sent, total }), pickup));
+      setPickup(false); // So the next upload isn't marked by accident.
       loadTables(); // The new session shows in the list as "Waiting".
     } catch {
       setFailed(true);
@@ -148,6 +161,7 @@ export default function Studio() {
 
   // A live session is done: open it on the dashboard, the same way a finished upload shows.
   function openLive(id: string) {
+    setPickup(false);
     loadTables();
     pickSession(id);
   }
@@ -155,6 +169,7 @@ export default function Studio() {
   // A live session stopped, or its tab was left. Making it the open session lets the poller
   // above follow it and reload the lists once it is done, as for an upload. The tab stays.
   function followLive(id: string) {
+    setPickup(false);
     openSession(id);
     loadTables();
   }
@@ -197,6 +212,13 @@ export default function Studio() {
       <UploadIcon />
       Upload clip
       <input type="file" accept="video/mp4,video/quicktime,.mov,.mp4,.m4v" onChange={selectVideo} disabled={working} />
+    </label>
+  );
+
+  const pickupBox = (
+    <label className="slow">
+      <input type="checkbox" checked={pickup} onChange={(event) => setPickup(event.target.checked)} />
+      Pickup game
     </label>
   );
 
@@ -249,10 +271,19 @@ export default function Studio() {
               <h1>Session analysis</h1>
               <div className="page-actions">
                 {picker}
+                {pickupBox}
                 {uploadButton}
               </div>
             </header>
-            <Analysis session={session} upload={upload} failed={failed} request={request} hasHistory={history.length > 0} />
+            <Analysis
+              session={session}
+              upload={upload}
+              failed={failed}
+              request={request}
+              hasHistory={history.length > 0}
+              // Only if it is still the open one by the time the server answers.
+              onChange={(next) => setSession((open) => (open?.id === next.id ? next : open))}
+            />
           </>
         )}
 
@@ -260,7 +291,10 @@ export default function Studio() {
           <>
             <header className="page-head">
               <h1>Sessions</h1>
-              <div className="page-actions">{uploadButton}</div>
+              <div className="page-actions">
+                {pickupBox}
+                {uploadButton}
+              </div>
             </header>
             <Totals sessions={history} numbers={numbers} />
             <SessionsTable
@@ -280,7 +314,9 @@ export default function Studio() {
               <h1>Shot review</h1>
               <div className="page-actions">{picker}</div>
             </header>
-            {session?.status === "COMPLETED" ? (
+            {session?.status === "COMPLETED" && session.pickup ? (
+              <p className="detail">Shot review is about one shooter's form. For a pickup game, see who shot on the Dashboard.</p>
+            ) : session?.status === "COMPLETED" ? (
               <FormTable
                 session={session}
                 onJump={playShot}
@@ -310,7 +346,7 @@ export default function Studio() {
           </>
         )}
 
-        {tab === "live" && <Live onDone={openLive} onEnded={followLive} />}
+        {tab === "live" && <Live pickup={pickup} pickupBox={pickupBox} onDone={openLive} onEnded={followLive} />}
 
         {tab === "ml" && <MlTab numbers={numbers} />}
       </main>
@@ -318,9 +354,10 @@ export default function Studio() {
   );
 }
 
-// Every finished session added up, above the list of sessions.
+// Every finished session added up, above the list of sessions. Pickup games are left out, since
+// other people took those shots.
 function Totals({ sessions, numbers }: { sessions: SessionSummary[]; numbers: Map<string, number> }) {
-  const done = sessions.filter((row) => row.status === "COMPLETED" && row.shooting_pct !== null);
+  const done = sessions.filter((row) => !row.pickup && row.status === "COMPLETED" && row.shooting_pct !== null);
   if (done.length === 0) return null;
   const makes = done.reduce((sum, row) => sum + row.makes, 0);
   const attempts = done.reduce((sum, row) => sum + row.makes + row.misses, 0);

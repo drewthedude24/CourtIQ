@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import ShotTape from "../ShotTape";
 import { FORM_COLUMNS, formatNumber, formatTime } from "../format";
 import type { Session, Shot } from "../types";
@@ -11,15 +11,19 @@ const AFTER_S = 1.5;
 type Props = {
   session: Session;
   request: { sessionId: string; shot: Shot; at: number } | null;
+  // Pickup games only: who took the shot. They have no key points, since form is about one person.
+  whoShot?: (shot: Shot | null, play: (shot: Shot) => void) => ReactNode;
 };
 
 // The video with a shot review panel beside it. The panel follows the video: whatever shot
 // is playing is the current shot, so stepping, the timeline and the key points always agree.
-export default function Replay({ session, request }: Props) {
+export default function Replay({ session, request, whoShot }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [slow, setSlow] = useState(false);
+  // The shot last played from a button.
+  const [asked, setAsked] = useState<Shot | null>(null);
   const shots = session.shots;
 
   // The current shot is the last one whose window has started. -1 before the first shot.
@@ -27,13 +31,25 @@ export default function Replay({ session, request }: Props) {
   shots.forEach((item, index) => {
     if (item.timestamp_s - LEAD_IN_S <= time) current = index;
   });
+  // In a pickup game that shot stays the current one until it lands, and the video stops there,
+  // so a tap on a name can't end up on the shot after it.
+  const askedEnd = whoShot && asked ? asked.timestamp_s + AFTER_S : 0;
+  if (whoShot && asked && time < askedEnd + 0.5 && time >= asked.timestamp_s - LEAD_IN_S - 0.1) {
+    current = shots.findIndex((item) => item.shot_number === asked.shot_number);
+  }
   const shot = current >= 0 ? shots[current] : null;
+
+  function follow(video: HTMLVideoElement) {
+    if (time < askedEnd && video.currentTime >= askedEnd && video.currentTime < askedEnd + 0.5) video.pause();
+    setTime(video.currentTime);
+  }
 
   function play(target: Shot) {
     const video = videoRef.current;
     if (!video) return;
     video.currentTime = Math.max(0, target.timestamp_s - LEAD_IN_S);
     setTime(video.currentTime); // Move the panel now, not on the next timeupdate.
+    setAsked(target);
     video.play();
   }
 
@@ -68,13 +84,14 @@ export default function Replay({ session, request }: Props) {
             muted
             playsInline
             onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-            onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+            onTimeUpdate={(event) => follow(event.currentTarget)}
           />
         </div>
         <ShotTape shots={shots} duration={duration} time={time} picked={shot?.shot_number ?? null} onJump={play} />
       </div>
 
       <div className="side">
+        {whoShot?.(shot, play)}
         <aside className="review" aria-label="Replay">
           <h2>Replay</h2>
           {shots.length === 0 ? (
@@ -125,9 +142,9 @@ export default function Replay({ session, request }: Props) {
                   <li key={item.shot_number}>
                     <button
                       type="button"
-                      className={item.result === "MAKE" ? "make" : "miss"}
+                      className={(item.result === "MAKE" ? "make" : "miss") + (whoShot && item.player_id === null ? " unsure" : "")}
                       aria-current={index === current ? "true" : undefined}
-                      aria-label={`Shot ${item.shot_number}, ${item.result === "MAKE" ? "make" : "miss"}, at ${formatTime(item.timestamp_s)}`}
+                      aria-label={`Shot ${item.shot_number}, ${item.result === "MAKE" ? "make" : "miss"}, at ${formatTime(item.timestamp_s)}${whoShot && item.player_id === null ? ", shooter not sure" : ""}`}
                       onClick={() => play(item)}
                     >
                       {item.shot_number}
@@ -139,7 +156,7 @@ export default function Replay({ session, request }: Props) {
           )}
         </aside>
 
-        {shot && (
+        {shot && !session.pickup && (
           <section className="keypoints" aria-label={`Form on shot ${shot.shot_number}`}>
             <h2>Key points, shot {shot.shot_number}</h2>
             {pictures.length > 0 ? (

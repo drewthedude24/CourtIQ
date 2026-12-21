@@ -14,7 +14,7 @@ pytestmark = pytest.mark.usefixtures("test_storage")
 @pytest.fixture(autouse=True)
 def empty_database():
     with database.connect() as connection:
-        connection.execute("TRUNCATE sessions, shots, users, login_sessions")
+        connection.execute("TRUNCATE sessions, players, shots, users, login_sessions")
 
 
 def log_in(email):

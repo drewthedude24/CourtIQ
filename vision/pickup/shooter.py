@@ -1,6 +1,4 @@
 """Pick the shooter: the last player with a wrist on the ball before it went to the rim."""
-from collections import Counter
-
 import numpy as np
 
 from vision.pickup.tracks import overlap, rows_by_frame
@@ -32,8 +30,8 @@ def wrists_by_frame(wrist_frames, wrists, frames, boxes, tracks):
     return found
 
 
-def who_shot(path, wrists, tracks, names, fps):
-    """The shooter's name, or None for "not sure"."""
+def shooter_boxes(path, wrists, tracks, fps):
+    """The rows of the shooter's boxes while they had the ball, oldest first. Empty for "not sure"."""
     touches = []  # (frame, row of the toucher's box), oldest first
     for frame, x, y, width in path:
         distance, row = min(
@@ -47,5 +45,5 @@ def who_shot(path, wrists, tracks, names, fps):
         close = [other for frame, other in touches
                  if tracks[other] == tracks[row] and last - TOUCH_S * fps <= frame <= last]
         if len(close) >= TOUCHES:
-            return Counter(names[close]).most_common(1)[0][0]
-    return None
+            return close
+    return []

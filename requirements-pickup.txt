@@ -1,7 +1,7 @@
-# Only for running the pickup "who shot" models (vision/pickup/detect.py). Not in the server's
-# Docker image, because they are too slow for it. See docs/pickup-who-shot.md.
+# What the pickup "who shot" models need (vision/pickup/detect.py) on top of the rest. The server's
+# Docker image has them. The tests don't need them. See docs/pickup-who-shot.md.
 -r requirements.txt
 # Gives a picture of a person 512 numbers that tell people apart.
 reid>=0.1,<1
-# Runs the models on a machine with no GPU. The Docker image already has it.
+# Runs the models on a machine with no GPU.
 openvino

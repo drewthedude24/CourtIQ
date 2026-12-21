@@ -1,6 +1,8 @@
+import subprocess
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +30,7 @@ def user_id(email):
 @pytest.fixture(autouse=True)
 def empty_database():
     with database.connect() as connection:
-        connection.execute("TRUNCATE sessions, shots, users, login_sessions")
+        connection.execute("TRUNCATE sessions, players, shots, users, login_sessions")
         connection.execute("REFRESH MATERIALIZED VIEW monthly_stats")
 
 
@@ -489,3 +491,232 @@ def test_a_silent_live_session_counts_as_stopped(client, live_detector, monkeypa
     wait_for(lambda: status(client, session_id) == "COMPLETED")
 
     assert send_piece(client, session_id, 1, b"bb").status_code == 409
+
+
+# Pickup games: once the shots are found, the same job works out who took each one.
+
+
+@pytest.fixture
+def who_shot(monkeypatch):
+    """Replace the who-shot models. They say person `shooters[i]` took shot i and save one picture of
+    person 1, or they fail with `error`. `asked` is what they were given."""
+    from vision.pickup import pipeline
+
+    fake = SimpleNamespace(shooters=[1, 2, None], error=None, asked=None, on_call=lambda: None)
+
+    def shooters_in_video(video_path, fps, shot_times, output_directory, on_progress):
+        fake.asked = SimpleNamespace(video_path=video_path, fps=fps, shot_times=shot_times)
+        on_progress(3, 40)
+        fake.on_call()
+        if fake.error:
+            raise ValueError(fake.error)
+        (output_directory / "players").mkdir(exist_ok=True)
+        (output_directory / "players" / "1_0.jpg").write_bytes(b"fake body")
+        return fake.shooters
+
+    monkeypatch.setattr(pipeline, "shooters_in_video", shooters_in_video)
+    return fake
+
+
+@pytest.fixture
+def upload_game(client, who_shot, monkeypatch):
+    """Upload a pickup game with a make, a miss and a make, and return its session id. The annotated
+    video is a real one with 20 frames a second, the rate the shot finder used."""
+
+    def fake_detector(input_path, output_directory, on_progress):
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=20", "-t", "1",
+             "-pix_fmt", "yuv420p", str(Path(output_directory) / "annotated.mp4")],
+            check=True,
+        )
+        return [{"result": "MAKE", "timestamp_s": 0.2}, {"result": "MISS", "timestamp_s": 0.5},
+                {"result": "MAKE", "timestamp_s": 0.7}]
+
+    monkeypatch.setattr(api, "load_vision_processor", lambda: fake_detector)
+
+    def upload():
+        files = {"file": ("game.mp4", b"fake upload", "video/mp4")}
+        return client.post("/api/sessions", files=files, data={"pickup": "true"}).json()["id"]
+
+    return upload
+
+
+@pytest.fixture
+def game(upload_game):
+    return upload_game()
+
+
+def load(client, session_id):
+    return client.get(f"/api/sessions/{session_id}").json()
+
+
+def set_shooter(client, session_id, shot_number, player_id):
+    return client.put(f"/api/sessions/{session_id}/shots/{shot_number}/shooter", json={"player_id": player_id})
+
+
+def name_player(client, session_id, player_id, name):
+    return client.put(f"/api/sessions/{session_id}/players/{player_id}", json={"name": name})
+
+
+def run_who_shot_again(client, session_id):
+    return client.post(f"/api/sessions/{session_id}/who-shot")
+
+
+def test_an_uploaded_pickup_game_finds_its_shooters_by_itself(client, game, who_shot):
+    session = load(client, game)
+
+    assert (session["pickup"], session["status"], session["who_shot_status"]) == (True, "COMPLETED", "COMPLETED")
+    one, two = session["players"]
+    assert [shot["player_id"] for shot in session["shots"]] == [one["id"], two["id"], None]
+    assert one == {
+        "id": one["id"], "number": 1, "name": None, "makes": 1, "misses": 0, "shooting_pct": 100.0,
+        "pictures": [f"/api/sessions/{game}/players/{one['id']}/0.jpg"],
+    }
+    assert (two["number"], two["misses"], two["pictures"]) == (2, 1, [])
+    ann = user_id("ann@example.com")
+    assert who_shot.asked.video_path == api.UPLOAD_ROOT / str(ann) / game / "input.mp4"
+    assert (who_shot.asked.fps, who_shot.asked.shot_times) == (20, [0.2, 0.5, 0.7])
+
+
+def test_a_live_pickup_game_finds_its_shooters_after_stop(client, live_detector, who_shot):
+    who_shot.shooters = [1, 1]
+    live = client.post("/api/live", json={"fps": 30, "mime_type": "video/webm", "pickup": True}).json()
+    send_piece(client, live["id"], 0, b"aa")
+    assert live_detector["shots_saved"].wait(5)
+    assert (live["pickup"], who_shot.asked) == (True, None)
+
+    client.post(f"/api/live/{live['id']}/stop")
+
+    wait_for(lambda: load(client, live["id"])["who_shot_status"] == "COMPLETED")
+    assert [(p["makes"], p["misses"]) for p in load(client, live["id"])["players"]] == [(1, 1)]
+
+
+def test_other_sessions_and_games_without_shots_have_no_who_shot(client, uploaded_clip, who_shot):
+    database.create_session("empty", user_id("ann@example.com"), "a.mov", "storage/a.mov", pickup=True)
+    database.mark_completed("empty", "storage/annotated.mp4", [])
+
+    assert who_shot.asked is None
+    for session_id in (uploaded_clip, "empty"):
+        session = load(client, session_id)
+        assert (session["status"], session["who_shot_status"], session["players"]) == ("COMPLETED", None, [])
+        assert run_who_shot_again(client, session_id).status_code == 409
+
+
+def test_who_shot_reports_how_far_it_is_and_refuses_changes_while_it_runs(client, upload_game, who_shot):
+    seen = []
+
+    def look():
+        session = client.get("/api/sessions").json()[0]["id"]
+        seen.extend([load(client, session), set_shooter(client, session, 1, None).status_code,
+                     run_who_shot_again(client, session).status_code])
+
+    who_shot.on_call = look
+    upload_game()
+
+    assert (seen[0]["status"], seen[0]["who_shot_status"]) == ("COMPLETED", "PROCESSING")
+    assert seen[0]["progress"] == {"stage": "who_shot", "done": 3, "total": 40}
+    assert seen[1:] == [409, 409]
+
+
+def test_a_failed_who_shot_keeps_the_game_and_can_be_run_again(client, upload_game, who_shot):
+    who_shot.error = "The models broke."
+    game = upload_game()
+
+    session = load(client, game)
+    assert (session["status"], session["who_shot_status"]) == ("COMPLETED", "FAILED")
+    assert (session["error_message"], len(session["shots"]), session["progress"]) == ("The models broke.", 3, None)
+
+    who_shot.error = None
+    response = run_who_shot_again(client, game)
+
+    assert (response.status_code, response.json()["who_shot_status"]) == (202, "QUEUED")
+    session = load(client, game)
+    assert (session["who_shot_status"], session["error_message"], len(session["players"])) == ("COMPLETED", None, 2)
+
+
+def test_who_shot_waits_its_turn_as_queued(client, upload_game, who_shot):
+    who_shot.error = "The models broke."
+    game = upload_game()
+    who_shot.error = None
+    with api.vision_lock:
+        sending = threading.Thread(target=run_who_shot_again, args=(client, game))
+        sending.start()
+        wait_for(lambda: load(client, game)["who_shot_status"] == "QUEUED")
+        time.sleep(0.2)  # Time for the job to start and reach the lock.
+        assert load(client, game)["who_shot_status"] == "QUEUED"
+    sending.join()
+
+    assert load(client, game)["who_shot_status"] == "COMPLETED"
+
+
+def test_a_restart_fails_a_running_who_shot_so_it_can_be_run_again(client, game, uploaded_clip):
+    database.set_who_shot_status(game, "PROCESSING")
+    database.mark_processing(uploaded_clip)
+
+    with TestClient(app):  # entering it starts the app
+        pass
+
+    session = load(client, game)
+    assert (session["status"], session["who_shot_status"]) == ("COMPLETED", "FAILED")
+    assert "restarted" in session["error_message"]
+    # Only who-shot. A plain session that was running is left as it was.
+    assert load(client, uploaded_clip)["status"] == "PROCESSING"
+    assert run_who_shot_again(client, game).status_code == 202
+
+
+def test_a_player_can_be_named(client, game):
+    one = load(client, game)["players"][0]["id"]
+
+    assert name_player(client, game, one, "  Drew ").json()["players"][0]["name"] == "Drew"
+    assert name_player(client, game, one, "drew").json()["players"][0]["name"] == "drew"  # not a clash with himself
+    assert name_player(client, game, one, "  ").status_code == 400
+
+
+def test_two_players_with_the_same_name_become_one(client, game):
+    # The app split one person in two, because the front and the back of a shirt look different.
+    one, two = [player["id"] for player in load(client, game)["players"]]
+    name_player(client, game, one, "Drew")
+
+    session = name_player(client, game, two, "drew").json()
+
+    assert [(p["id"], p["name"], p["makes"], p["misses"]) for p in session["players"]] == [(one, "Drew", 1, 1)]
+    assert [shot["player_id"] for shot in session["shots"]] == [one, one, None]
+
+
+def test_a_shooter_can_be_set_by_hand(client, game):
+    one, two = [player["id"] for player in load(client, game)["players"]]
+
+    assert set_shooter(client, game, 3, two).json()["players"][1]["makes"] == 1
+    assert set_shooter(client, game, 1, None).json()["shots"][0]["player_id"] is None
+
+
+def test_a_player_must_be_in_that_game(client, upload_game, uploaded_clip):
+    game, other_game = upload_game(), upload_game()
+    stranger = load(client, other_game)["players"][0]["id"]
+
+    assert set_shooter(client, uploaded_clip, 1, stranger).status_code == 404
+    assert set_shooter(client, game, 1, stranger).status_code == 404
+    assert set_shooter(client, game, 4, None).status_code == 404
+    assert name_player(client, game, stranger, "Drew").status_code == 404
+    assert client.get(f"/api/sessions/{game}/players/{stranger}/0.jpg").status_code == 404
+
+
+def test_a_player_picture_can_be_loaded_only_by_me(client, ben, game):
+    one, two = load(client, game)["players"]
+
+    response = client.get(one["pictures"][0])
+
+    assert (response.status_code, response.content) == (200, b"fake body")
+    assert response.headers["cache-control"] == "private, no-cache"
+    assert client.get(f"/api/sessions/{game}/players/{two['id']}/0.jpg").status_code == 404  # has no picture
+    assert ben.get(one["pictures"][0]).status_code == 404
+
+
+def test_another_user_cannot_change_my_game(client, ben, game):
+    before = load(client, game)
+    one = before["players"][0]["id"]
+
+    assert set_shooter(ben, game, 1, None).status_code == 404
+    assert name_player(ben, game, one, "Ben").status_code == 404
+    assert run_who_shot_again(ben, game).status_code == 404
+    assert load(client, game) == before

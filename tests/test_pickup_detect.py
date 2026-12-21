@@ -1,6 +1,7 @@
 import numpy as np
 
-from vision.pickup.detect import crop_around, near_shots, wrists_in_crop
+from vision.pickup.detect import GROW, near_shots, wrists_in_crop
+from vision.pickup.people import grow
 
 
 def test_frames_near_a_shot_run_from_two_seconds_before_to_half_a_second_after():
@@ -14,11 +15,11 @@ def test_a_shot_near_the_start_does_not_ask_for_frames_before_the_video():
 
 def test_the_crop_is_the_box_grown_by_15_percent_on_each_side():
     # A 100 x 200 box grows 15 px left and right, 30 px up and down.
-    assert crop_around(np.array([100, 100, 200, 300]), width=1000, height=1000) == (85, 70, 215, 330)
+    assert grow(np.array([100, 100, 200, 300]), GROW, width=1000, height=1000) == (85, 70, 215, 330)
 
 
 def test_the_crop_stays_inside_the_picture():
-    assert crop_around(np.array([0, 10, 100, 210]), width=110, height=220) == (0, 0, 110, 220)
+    assert grow(np.array([0, 10, 100, 210]), GROW, width=110, height=220) == (0, 0, 110, 220)
 
 
 def test_wrists_are_moved_back_to_the_whole_picture_and_keep_the_person_box():

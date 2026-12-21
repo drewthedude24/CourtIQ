@@ -22,20 +22,28 @@ RUN pip install --no-cache-dir torch torchvision --index-url https://download.py
 
 # Ultralytics pulls in opencv-python and MediaPipe pulls in opencv-contrib-python. Both need
 # desktop graphics libraries. The headless build is the same OpenCV without the window code.
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
+# `reid` (who shot, in pickup games) pulls in opencv-python too.
+COPY requirements.txt requirements-pickup.txt ./
+RUN pip install --no-cache-dir -r requirements-pickup.txt \
     && pip uninstall -y opencv-python opencv-contrib-python \
     && pip install --no-cache-dir opencv-contrib-python-headless
 
 # OpenVINO runs the same trained models about 2x faster on a CPU, with identical detections.
-RUN pip install --no-cache-dir openvino
-
 # Convert the models to OpenVINO (next to the .pt files). vision/yolo_detector.py uses them
 # whenever there is no Mac GPU. dynamic=True because the code runs two image sizes.
 # Done before the code is copied, so a code change does not redo the conversion.
 COPY models models
 RUN python -c "from ultralytics import YOLO; \
 [YOLO(f'models/{name}.pt').export(format='openvino', dynamic=True) for name in ('basketball_yolo', 'rim_yolo')]"
+
+# The other who-shot models (vision/pickup/detect.py): download them now and convert the two YOLO
+# ones, so a new container has them all. Only the converted copies are used, so the .pt files go.
+RUN python -c "from reid import ReIDModel; from ultralytics import YOLO; \
+ReIDModel.from_pretrained('osnet_x1_0_msmt17_combineall', device='cpu'); \
+[YOLO(f'{name}.pt').export(format='openvino', dynamic=True) for name in ('yolo26l', 'yolo26s-pose')]" \
+    && rm yolo26l.pt yolo26s-pose.pt
+# Use the saved copy of the looks model without asking its website for a newer one.
+ENV HF_HUB_OFFLINE=1
 
 COPY db db
 COPY vision vision

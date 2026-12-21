@@ -1736,6 +1736,57 @@ button.button {
   text-align: left;
 }
 
+/* ---------- Pickup games (Pickup.tsx) ---------- */
+
+.pickup-top {
+  margin-bottom: 24px;
+}
+
+.bodies {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.bodies img {
+  width: 56px;
+  height: 122px;
+  object-fit: contain;
+}
+
+.name-field {
+  width: 100%;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 2px solid var(--paint);
+  color: var(--paint);
+  background: var(--ink-hi);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.review-controls.who-shot img {
+  width: 24px;
+  height: 48px;
+  margin: -4px 4px -4px -4px;
+  object-fit: contain;
+}
+
+.review-controls.who-shot button[aria-pressed="true"] {
+  border-color: var(--ball);
+  color: var(--ink);
+  background: var(--ball);
+}
+
+.review-controls > .detail {
+  align-self: center;
+}
+
+.chips .unsure {
+  box-shadow: 0 4px 0 var(--flag);
+}
+
 /* ---------- Phone and narrow screens ---------- */
 
 @media (max-width: 960px) {

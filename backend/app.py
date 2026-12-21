@@ -2,13 +2,14 @@ import shutil
 import sys
 import time
 import traceback
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from threading import Lock, Thread
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,6 +20,7 @@ from .database import (
     FORM_NUMBERS,
     create_session,
     delete_session,
+    fail_interrupted_who_shots,
     get_form_trend,
     get_jump_shots,
     get_session,
@@ -28,7 +30,12 @@ from .database import (
     mark_completed,
     mark_failed,
     mark_processing,
+    name_player,
+    retry_who_shot,
+    save_shooters,
     save_shot,
+    set_shooter,
+    set_who_shot_status,
 )
 from .fatigue import fatigue_report
 
@@ -57,7 +64,15 @@ UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
 RESULT_ROOT.mkdir(parents=True, exist_ok=True)
 initialize_database()
 
-app = FastAPI(title="CourtIQ")
+
+@asynccontextmanager
+async def lifespan(app):
+    # Not at import time like the database setup, because the eval imports this file too.
+    fail_interrupted_who_shots()
+    yield
+
+
+app = FastAPI(title="CourtIQ", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -73,8 +88,9 @@ User = Annotated[dict, Depends(current_user)]
 vision_lock = Lock()
 process_video = None
 # How far each running job is, for the page's progress bar: session id -> stage, done, total.
-# "detect" counts video frames, then "form" counts shots. Kept in memory, since it only matters
-# while the job runs and the job runs inside this same process.
+# "detect" counts video frames, then "form" counts shots. In a pickup game "who_shot" counts the
+# video frames it looks at. Kept in memory, since it only matters while the job runs and the job
+# runs inside this same process.
 progress = {}
 # Each live session that is still recording or being read, also in memory:
 # session id -> fps, the next piece number expected, stopped, and when the last piece came.
@@ -113,6 +129,12 @@ def form_picture(session, shot_number, name):
     return folder / "form" / f"{shot_number}_{name}.jpg"
 
 
+def player_picture(session, player_number, k):
+    """Where picture k of a player in a pickup game is saved (vision/pickup/people.py)."""
+    folder = session_folder(RESULT_ROOT, session["user_id"], session["id"])
+    return folder / "players" / f"{player_number}_{k}.jpg"
+
+
 def public_session(session):
     video_url = None
     if session["status"] == "COMPLETED" and session["output_path"]:
@@ -122,6 +144,16 @@ def public_session(session):
         "id": session["id"],
         "original_filename": session["original_filename"],
         "status": session["status"],
+        "pickup": session["pickup"],
+        "who_shot_status": session["who_shot_status"],
+        "players": [
+            {**player, "pictures": [
+                f"/api/sessions/{session['id']}/players/{player['id']}/{k}.jpg"
+                for k in range(3)
+                if player_picture(session, player["number"], k).exists()
+            ]}
+            for player in session["players"]
+        ],
         "makes": session["makes"],
         "misses": session["misses"],
         "created_at": session["created_at"],
@@ -157,10 +189,38 @@ def run_processing_job(session_id, input_path, output_directory, **live_options)
         output_path = Path(output_directory) / "annotated.mp4"
         if not output_path.exists():
             raise RuntimeError("Vision processing finished without creating annotated.mp4")
-        mark_completed(session_id, output_path.relative_to(PROJECT_ROOT), events)
+        find_shooters = mark_completed(session_id, output_path.relative_to(PROJECT_ROOT), events)
     except Exception as error:
         traceback.print_exc()
         mark_failed(session_id, str(error))
+        return
+    finally:
+        progress.pop(session_id, None)
+    if find_shooters:
+        run_who_shot_job(session_id, input_path, output_directory, [event["timestamp_s"] for event in events])
+
+
+def run_who_shot_job(session_id, input_path, output_directory, shot_times):
+    """Find out who took every shot of a pickup game. If it fails, the shots and the video stay."""
+    def report(done, total):
+        progress[session_id] = {"stage": "who_shot", "done": done, "total": total}
+
+    try:
+        # Only a pickup game needs these.
+        import cv2 as cv
+        from vision.pickup import pipeline
+
+        # The annotated video was written at the rate the shot finder used. The uploaded one's own
+        # rate can be wrong (browser recordings).
+        fps = cv.VideoCapture(str(output_directory / "annotated.mp4")).get(cv.CAP_PROP_FPS)
+        with vision_lock:
+            # Only now, so a job waiting behind another one still shows as QUEUED.
+            set_who_shot_status(session_id, "PROCESSING")
+            shooters = pipeline.shooters_in_video(input_path, fps, shot_times, output_directory, on_progress=report)
+        save_shooters(session_id, shooters)
+    except Exception as error:
+        traceback.print_exc()
+        set_who_shot_status(session_id, "FAILED", str(error))
     finally:
         progress.pop(session_id, None)
 
@@ -197,7 +257,9 @@ def health():
 
 
 @app.post("/api/sessions", status_code=202)
-async def upload_video(file: UploadFile, background_tasks: BackgroundTasks, user: User):
+async def upload_video(
+    file: UploadFile, background_tasks: BackgroundTasks, user: User, pickup: Annotated[bool, Form()] = False
+):
     original_filename = file.filename or "upload.mp4"
     extension = Path(original_filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
@@ -233,7 +295,7 @@ async def upload_video(file: UploadFile, background_tasks: BackgroundTasks, user
 
     # Save paths relative to the project, so they still work when the project folder
     # lives somewhere else (/app inside Docker, a different folder on EC2).
-    create_session(session_id, user["id"], original_filename, input_path.relative_to(PROJECT_ROOT))
+    create_session(session_id, user["id"], original_filename, input_path.relative_to(PROJECT_ROOT), pickup)
     background_tasks.add_task(
         run_processing_job,
         session_id,
@@ -246,6 +308,7 @@ async def upload_video(file: UploadFile, background_tasks: BackgroundTasks, user
 class LiveSettings(BaseModel):
     fps: float
     mime_type: str  # what the phone's MediaRecorder records, like "video/webm;codecs=vp8"
+    pickup: bool = False
 
 
 @app.post("/api/live", status_code=201)
@@ -267,7 +330,7 @@ def start_live_session(settings: LiveSettings, user: User):
     session_folder(RESULT_ROOT, user["id"], session_id).mkdir(parents=True)
     input_path = upload_directory / f"input{extension}"
     input_path.touch()  # Empty for now. Each piece is added to its end.
-    create_session(session_id, user["id"], "Live session", input_path.relative_to(PROJECT_ROOT))
+    create_session(session_id, user["id"], "Live session", input_path.relative_to(PROJECT_ROOT), settings.pickup)
     live[session_id] = {"fps": settings.fps, "next": 0, "stopped": False, "last_piece": time.monotonic()}
     return public_session(get_session(session_id, user["id"]))
 
@@ -367,6 +430,79 @@ def remove_session(session_id: str, user: User):
         raise HTTPException(status_code=404, detail="Session not found")
     shutil.rmtree(session_folder(UPLOAD_ROOT, user["id"], session_id), ignore_errors=True)
     shutil.rmtree(session_folder(RESULT_ROOT, user["id"], session_id), ignore_errors=True)
+
+
+@app.post("/api/sessions/{session_id}/who-shot", status_code=202)
+def run_who_shot_again(session_id: str, background_tasks: BackgroundTasks, user: User):
+    if get_session(session_id, user["id"]) is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if not retry_who_shot(session_id):
+        raise HTTPException(status_code=409, detail="Only a pickup game where this failed can run it again.")
+    session = get_session(session_id, user["id"])
+    background_tasks.add_task(
+        run_who_shot_job,
+        session_id,
+        PROJECT_ROOT / session["input_path"],
+        session_folder(RESULT_ROOT, user["id"], session_id),
+        [shot["timestamp_s"] for shot in session["shots"]],
+    )
+    return public_session(session)
+
+
+def find_player(session, player_id):
+    """The player with this id, or a 404 when there is no such session or it has no such player."""
+    for player in session["players"] if session else []:
+        if player["id"] == player_id:
+            return player
+    raise HTTPException(status_code=404, detail="Player not found")
+
+
+def refuse_while_who_shot_runs(session):
+    # The job replaces every player and shooter when it is done, so a change made now would be lost.
+    if session["who_shot_status"] in ("QUEUED", "PROCESSING"):
+        raise HTTPException(status_code=409, detail="Still working out who took each shot.")
+
+
+class PlayerName(BaseModel):
+    name: str
+
+
+@app.put("/api/sessions/{session_id}/players/{player_id}")
+def change_player_name(session_id: str, player_id: int, body: PlayerName, user: User):
+    session = get_session(session_id, user["id"])
+    find_player(session, player_id)
+    refuse_while_who_shot_runs(session)
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Type a name.")
+    name_player(session_id, player_id, name)
+    return public_session(get_session(session_id, user["id"]))
+
+
+@app.get("/api/sessions/{session_id}/players/{player_id}/{k}.jpg")
+def player_picture_file(session_id: str, player_id: int, k: int, user: User):
+    session = get_session(session_id, user["id"])
+    path = player_picture(session, find_player(session, player_id)["number"], k)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Picture not found")
+    return FileResponse(path, media_type="image/jpeg", headers=PRIVATE_FILE)
+
+
+class Shooter(BaseModel):
+    player_id: int | None  # None means not sure
+
+
+@app.put("/api/sessions/{session_id}/shots/{shot_number}/shooter")
+def change_shooter(session_id: str, shot_number: int, shooter: Shooter, user: User):
+    # The user says who took a shot, when the app was not sure or got it wrong.
+    session = get_session(session_id, user["id"])
+    if session is None or shot_number not in [shot["shot_number"] for shot in session["shots"]]:
+        raise HTTPException(status_code=404, detail="Shot not found")
+    if shooter.player_id is not None:
+        find_player(session, shooter.player_id)
+    refuse_while_who_shot_runs(session)
+    set_shooter(session_id, shot_number, shooter.player_id)
+    return public_session(get_session(session_id, user["id"]))
 
 
 @app.get("/api/sessions/{session_id}/video")

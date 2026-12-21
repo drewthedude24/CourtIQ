@@ -20,6 +20,7 @@ type Props = {
 };
 
 // Field goal % for each finished session, oldest on the left. Click a dot to open that session.
+// Pickup games are left out, since other people took those shots.
 // Drawn in real pixels for the width it gets, so the text stays the same size on a phone.
 export default function ProgressChart({ sessions, openId, onOpen }: Props) {
   const box = useRef<HTMLDivElement>(null);
@@ -33,7 +34,7 @@ export default function ProgressChart({ sessions, openId, onOpen }: Props) {
   // Session numbers count every upload, oldest is 1, the same as the session picker.
   const points = sessions
     .map((row, index) => ({ row, number: sessions.length - index }))
-    .filter(({ row }) => row.status === "COMPLETED" && row.shooting_pct !== null)
+    .filter(({ row }) => !row.pickup && row.status === "COMPLETED" && row.shooting_pct !== null)
     .reverse();
 
   const plot = width - LEFT - RIGHT;

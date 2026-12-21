@@ -8,7 +8,7 @@ from backend.app import app
 @pytest.fixture(autouse=True)
 def empty_database():
     with database.connect() as connection:
-        connection.execute("TRUNCATE sessions, shots, users, login_sessions")
+        connection.execute("TRUNCATE sessions, players, shots, users, login_sessions")
 
 
 @pytest.fixture

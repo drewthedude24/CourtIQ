@@ -12,6 +12,11 @@ __pycache__/
 output*/
 runs*/
 
+# Models that who-shot downloads the first time it runs (vision/pickup/detect.py)
+yolo26l.pt
+yolo26s-pose.pt
+*_openvino_model/
+
 # Created by the backend at runtime
 courtiq_temp.db
 storage/uploads/*/

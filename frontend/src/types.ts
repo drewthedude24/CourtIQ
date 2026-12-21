@@ -18,6 +18,8 @@ export type Shot = FormNumbers & {
   reason: string | null;
   // The picture of where each number was read, for the numbers that were measured.
   pictures: Partial<Record<keyof FormNumbers, string>>;
+  // Who took it, in a pickup game. null means not sure.
+  player_id: number | null;
 };
 
 // The average of each form number over a group of shots, and its spread: how much it
@@ -40,11 +42,25 @@ export type FormSummary = FormNumbers & {
 
 // How far a running job is (backend/app.py: progress). "detect" counts video frames and
 // "form" counts shots. The form pass runs next to the detector, so "form" fills quickly.
+// "who_shot" counts the frames looked at to name the shooters of a pickup game.
 export type Progress = {
-  stage: "detect" | "form";
+  stage: "detect" | "form" | "who_shot";
   done: number;
   // null while a live session records, since its length isn't known yet.
   total: number | null;
+};
+
+// One person the server found in a pickup game, and their line of the box score.
+export type Player = {
+  id: number;
+  number: number;
+  // null until the user types one.
+  name: string | null;
+  // Up to three pictures of their body, from the video.
+  pictures: string[];
+  makes: number;
+  misses: number;
+  shooting_pct: number | null;
 };
 
 // GET /api/sessions/{id}
@@ -63,6 +79,12 @@ export type Session = {
   form: { makes: FormSummary | null; misses: FormSummary | null; all: FormSummary };
   // null unless the job is running right now.
   progress: Progress | null;
+  // A game with several shooters. The rest is only used for those.
+  pickup: boolean;
+  // The job that names the shooters, which starts by itself after the shots are found. null when
+  // there are no shots, or it is not a pickup game.
+  who_shot_status: SessionStatus | null;
+  players: Player[];
 };
 
 // One row of GET /api/stats/form: a session's average form numbers and their spread.
@@ -119,6 +141,7 @@ export type SessionSummary = {
   makes: number;
   misses: number;
   shooting_pct: number | null;
+  pickup: boolean;
 };
 
 export type ShotTotals = {

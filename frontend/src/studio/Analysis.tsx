@@ -1,5 +1,6 @@
 import JobProgress from "../JobProgress";
 import type { Session, Shot } from "../types";
+import Pickup from "./Pickup";
 import Replay from "./Replay";
 
 type Props = {
@@ -9,11 +10,13 @@ type Props = {
   // A shot picked on the Shot review tab, to play when the replay opens.
   request: { sessionId: string; shot: Shot; at: number } | null;
   hasHistory: boolean;
+  // A pickup game was changed here: a name, a shooter, or another try at finding them.
+  onChange: (session: Session) => void;
 };
 
 // The top of the dashboard: the open session's score, then its replay. While a clip is
 // uploading or being processed, the progress takes the replay's place.
-export default function Analysis({ session, upload, failed, request, hasHistory }: Props) {
+export default function Analysis({ session, upload, failed, request, hasHistory, onChange }: Props) {
   if (failed) {
     return (
       <section className="notice">
@@ -76,7 +79,11 @@ export default function Analysis({ session, upload, failed, request, hasHistory 
           <dd>{attempts ? `${((100 * session.makes) / attempts).toFixed(1)}%` : "-"}</dd>
         </div>
       </dl>
-      <Replay key={session.id} session={session} request={request} />
+      {session.pickup ? (
+        <Pickup key={session.id} session={session} onChange={onChange} />
+      ) : (
+        <Replay key={session.id} session={session} request={request} />
+      )}
     </>
   );
 }
