@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from vision.pickup.players import name_boxes
+from vision.pickup.players import name_boxes, tapped_boxes
 
 ANN, BEN = [1.0, 0.0], [0.0, 1.0]  # made-up looks: two numbers instead of 512
 TAPS = {"Ann": [0], "Ben": [1]}    # the user tapped boxes 0 and 1, both on frame 0
@@ -54,3 +55,40 @@ def test_more_taps_on_a_player_are_averaged():
 
     assert name_boxes(**boxes, taps={"Ann": [0, 2], "Ben": [1]})[3] == "Ann"
     assert name_boxes(**boxes, taps={"Ann": [2], "Ben": [0, 1]})[3] == "Ben"
+
+
+# Frame 7: Ann, Ben partly in front of her, and an unsure box (row 2) that no look was taken of.
+# Frame 9: Ben alone.
+FOUND = {
+    "person_frame": np.array([7, 7, 7, 9]),
+    "person": np.array([[100, 100, 300, 500, 0.9], [250, 200, 350, 450, 0.8], [140, 140, 160, 160, 0.1],
+                        [600, 200, 700, 450, 0.9]]),
+    "look_person": np.array([0, 1, 3]),
+}
+
+
+def test_a_tap_is_the_smallest_box_around_it():
+    # The first tap is inside both people. Ben's box is smaller, so he is the one in front.
+    assert tapped_boxes(FOUND, {"Ben": [(7, 275, 300)], "Ann": [(7, 120, 300)]}) == {"Ben": [1], "Ann": [0]}
+
+
+def test_an_unsure_box_without_a_look_does_not_catch_the_tap():
+    assert tapped_boxes(FOUND, {"Ann": [(7, 150, 150)]}) == {"Ann": [0]}
+
+
+def test_a_tap_on_nobody_is_skipped():
+    # Ben is at that spot on frame 9, but not on frame 7.
+    assert tapped_boxes(FOUND, {"Ben": [(7, 650, 300), (9, 650, 300)]}) == {"Ben": [3]}
+
+
+def test_a_player_with_no_usable_tap_is_an_error_that_names_them():
+    with pytest.raises(ValueError, match="Ben"):
+        tapped_boxes(FOUND, {"Ann": [(7, 120, 300)], "Ben": [(7, 900, 300)]})
+
+
+def test_a_box_tapped_for_two_players_counts_for_neither():
+    # Both tapped where they overlap. Ben has another tap, Ann does not.
+    with pytest.raises(ValueError, match="Ann"):
+        tapped_boxes(FOUND, {"Ann": [(7, 275, 300)], "Ben": [(7, 275, 300), (9, 650, 300)]})
+    taps = {"Ann": [(7, 275, 300), (7, 120, 300)], "Ben": [(7, 275, 300), (9, 650, 300)]}
+    assert tapped_boxes(FOUND, taps) == {"Ann": [0], "Ben": [3]}

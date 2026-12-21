@@ -1,4 +1,4 @@
-"""Who took each shot? Runs the steps in order on what detect.py saved.
+"""Who took each shot? Runs the steps in order.
 
   detect.py      boxes, wrists and looks from the video
   tracks.py      one track per person, cut into pieces where people overlap
@@ -9,9 +9,29 @@
 import numpy as np
 
 from vision.pickup.ball_chain import balls_by_frame, carry_back, follow_back, rim_spot
-from vision.pickup.players import name_boxes
+from vision.pickup.players import name_boxes, tapped_boxes
 from vision.pickup.shooter import who_shot, wrists_by_frame
 from vision.pickup.tracks import cut_at_overlaps, link
+
+
+def shooters_in_video(video_path, fps, shot_times, taps, found_path, cuts=()):
+    """The shooter's name for every shot in a video, or None for "not sure". This is the slow call.
+
+    fps: the frame rate the shot finder used. shot_times: when the ball reached the rim, in seconds.
+    taps: {player name: [(frame, x, y), ...]}, where the user tapped them, in pixels of the video.
+    found_path: the .npz file to save what the models found in.
+    cuts: frames where the video jumps because it was edited, in order.
+    """
+    from vision.pickup.detect import detect  # needs packages that only this call uses
+
+    detect(video_path, fps, found_path, shot_times, [frame for spots in taps.values() for frame, _, _ in spots])
+    return shooters_in_found(dict(np.load(found_path)), shot_times, taps, cuts)
+
+
+def shooters_in_found(found, shot_times, taps, cuts=()):
+    """The same, from what detect.py already saved."""
+    tracks, names = name_people(found, tapped_boxes(found, taps), cuts)
+    return find_shooters(found, tracks, names, shot_times, cuts)
 
 
 def name_people(found, taps, cuts):

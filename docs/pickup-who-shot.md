@@ -52,10 +52,8 @@ When it gives a name, it is right 86 times out of 89 (97%). It asks about 5 shot
   with 1 tap. Today's whole-video boxes, cut to the same frames, score exactly the same. With the whole
   video they named 1,485 of 1,529 (97.1%), since each track had more frames to learn the look from.
   Who shot did not get worse.
-- The next two bullets and "One tap is a gamble" were measured when it still looked at every frame.
+- The next bullet and "One tap is a gamble" were measured when it still looked at every frame.
 - **Shot times can be a little off.** Moving every shot time by up to 0.3 s changed one shot at most.
-- **With the detector's own shot times** (it found 55 of the 94 in December 2026): 52 right, 1 wrong,
-  2 not sure.
 
 To repeat the numbers, put the clip in `video/youtube/` and run `python -m eval.pickup_who_shot`.
 `--replay` scores the saved boxes again in seconds.
@@ -67,7 +65,36 @@ To repeat the numbers, put the clip in `video/youtube/` and run `python -m eval.
 - The rules were built on this same clip. Game 2 is not a clean test either: its mistakes were looked
   at, and the wrist distance was picked partly because of it. Expect lower numbers on a new video.
 - Two more right answers out of 94 is a small gain. The clearer one is fewer wrong names, 8 down to 3.
-- The main table uses the labeled shot times, so it does not count shots the detector misses.
+- The main table uses the labeled shot times, so it does not count shots the detector misses. The next
+  section does.
+
+## Both halves together
+
+Here the shot detector finds the shots, with the website's settings, and passes its times on. Same clip,
+3 taps per player, one full run. The taps are the middle of hand-labeled boxes, so they are cleaner than
+real finger taps.
+
+| Of all 94 shots | |
+|---|---|
+| **Right shooter** | **77 (82%)** |
+| Wrong shooter | 3 |
+| Not sure | 4 |
+| Missed by the shot detector | 10 |
+| Right shooter and right make or miss | 75 (80%) |
+
+- **Make or miss** was right on 82 of the 84 shots it found.
+- **False shots: 10, and all 10 got a player's name.** So a box score would count shots nobody took in
+  live play. `pickup-shot-detector.md` says 7 because it leaves out three that match labels marked
+  `not scored`, such as shots between games or in a replay. The app can't tell those apart, so here
+  they count as false.
+- **Video edits don't matter here.** The app won't know where a video was edited. Leaving out the cuts
+  marked by hand gave exactly the same names.
+- **Time on the Mac:** 163 s to find the shots and 422 s for who shot, about 10 minutes for the
+  14.7 minute clip.
+- **There is no score on an unseen game.** The rules were built on this clip, and no other game has
+  shooter labels. Expect lower numbers on a new video.
+
+To repeat it, run `python -m eval.pickup_who_shot --end-to-end`. Add `--replay` to score that run again.
 
 ## What was tried
 

@@ -1,7 +1,7 @@
 """The whole chain on a made-up scene: Ann stands left, Ben right, and Ben shoots at the rim."""
 import numpy as np
 
-from vision.pickup.pipeline import find_shooters, name_people
+from vision.pickup.pipeline import find_shooters, name_people, shooters_in_found
 
 FRAMES = 40
 ANN, BEN = [300, 400, 350, 550], [800, 400, 850, 550]
@@ -36,3 +36,9 @@ def test_an_edit_before_the_release_is_not_crossed():
     tracks, names = name_people(found, taps={"Ann": [0], "Ben": [1]}, cuts=[30])
 
     assert find_shooters(found, tracks, names, [35 / 24], cuts=[30]) == [None]
+
+
+def test_names_the_shooters_from_where_the_user_tapped():
+    taps = {"Ann": [(0, 325, 500)], "Ben": [(3, 825, 500)]}
+
+    assert shooters_in_found(scene(), [35 / 24], taps) == ["Ben"]

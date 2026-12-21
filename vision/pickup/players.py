@@ -5,6 +5,8 @@ Each piece of track gets the average look of its boxes. On every frame, the piec
 are matched to the players all at once, so two boxes never get the same name. A piece keeps the
 name it was given most often.
 """
+from collections import Counter
+
 import lap
 import numpy as np
 
@@ -44,6 +46,33 @@ def name_boxes(frames, tracks, pieces, look_rows, looks, taps):
             nearest = np.abs(frames[unnamed][:, None] - frames[named][None, :]).argmin(axis=1)
             numbers[unnamed] = numbers[named[nearest]]
     return players[numbers]
+
+
+def tapped_boxes(found, taps):
+    """{player name: rows of the person boxes they were tapped on}, the way name_boxes wants them.
+
+    found: what detect.py saved. taps: {player name: [(frame, x, y), ...]}, in pixels of the video.
+    A tap picks the smallest box around it. Only boxes with a look count, so a box the people model
+    was unsure of can't catch the tap. A tap on nobody is skipped, and so is a box that was tapped
+    for two players, since it can't say which of them it is.
+    """
+    boxes = {}
+    for player, spots in taps.items():
+        boxes[player] = []
+        for frame, x, y in spots:
+            rows = found["look_person"][found["person_frame"][found["look_person"]] == frame]
+            left, top, right, bottom = found["person"][rows, :4].T
+            around = (left <= x) & (x <= right) & (top <= y) & (y <= bottom)
+            if around.any():
+                size = np.where(around, (right - left) * (bottom - top), np.inf)
+                boxes[player].append(int(rows[size.argmin()]))
+
+    owners = Counter(row for rows in boxes.values() for row in set(rows))
+    boxes = {player: [row for row in rows if owners[row] == 1] for player, rows in boxes.items()}
+    for player, rows in boxes.items():
+        if not rows:
+            raise ValueError(f"No tap on {player} landed on a person of their own. Tap them again.")
+    return boxes
 
 
 def unit(vectors):
