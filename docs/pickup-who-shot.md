@@ -6,6 +6,9 @@ In a 3v3 game filmed by one phone on a tripod, this names the player who took ea
 ## How it works
 
 1. **Find everything** (`detect.py`). Models find the people, the ball, the rim and everyone's wrists.
+   They only look from 2 s before each shot to 0.5 s after it, plus the frames the user tapped. So the
+   shot times have to be found first. Wrists come from a small picture cut around each person, not
+   from the whole frame.
 2. **Follow each person** (`tracks.py`). A tracker links a person's boxes from frame to frame. When two
    people cross, it can mix them up, so every track is cut wherever two boxes overlap.
 3. **Name each piece** (`players.py`). The user taps each player a few times at the start. A model turns
@@ -26,7 +29,7 @@ One YouTube clip: 14.7 minutes, 1080p, two 3v3 games, the same six players, 94 s
 | 94 shots | Right | Wrong | Not sure |
 |---|---|---|---|
 | Before, 1 or 3 taps per player | 84 | 8 | 2 |
-| Now, 1 tap per player | 84 | 5 | 5 |
+| Now, 1 tap per player | 85 | 4 | 5 |
 | **Now, 3 taps per player** | **86 (91%)** | **3** | **5** |
 
 When it gives a name, it is right 86 times out of 89 (97%). It asks about 5 shots.
@@ -42,7 +45,14 @@ When it gives a name, it is right 86 times out of 89 (97%). It asks about 5 shot
 
 - **One tap is a gamble.** Two players wear black tops and black pants. Depending on which box was
   tapped, one tap gave 83 to 86 right. Three taps gave 86 for all four starting points tried.
-- **Naming people:** 1,485 of 1,529 labeled boxes right (97.1%) with 3 taps.
+- **Same total, two shots swapped.** Looking at the whole video (before the change in the Speed
+  section) also gave 86 / 3 / 5 with 3 taps, and 84 / 5 / 5 with 1 tap. Looking only near shots fixes
+  the layup at 71 s and loses the layup at 313.95 s (now called P5).
+- **Naming people:** 430 of the 470 labeled boxes on frames it looked at (91.5%) with 3 taps, 427 of 482
+  with 1 tap. Today's whole-video boxes, cut to the same frames, score exactly the same. With the whole
+  video they named 1,485 of 1,529 (97.1%), since each track had more frames to learn the look from.
+  Who shot did not get worse.
+- The next two bullets and "One tap is a gamble" were measured when it still looked at every frame.
 - **Shot times can be a little off.** Moving every shot time by up to 0.3 s changed one shot at most.
 - **With the detector's own shot times** (it found 55 of the 94 in December 2026): 52 right, 1 wrong,
   2 not sure.
@@ -86,18 +96,50 @@ boxes gave 86.
 
 ## Speed
 
-Too slow for the server. The full run took 48 minutes for the 14.7 minute clip on an Apple M5 Pro GPU,
-with other work running. On 2 CPU threads of that laptop, people, wrists and looks take about 1.3 s a
+**Now (Mac).** The models only look from 2 s before each shot to 0.5 s after it, plus the tapped frames.
+On the labeled clip that is 5,550 of about 21,100 frames (26%). The full eval run (`python -m eval.pickup_who_shot`,
+models loaded, video read, both scores) took 6 minutes 55 seconds on the Apple M5 Pro GPU, with the
+Mac fairly quiet. The clip is 14.7 minutes long, so this is about 2 times faster than the video plays.
+Wrists come from YOLO26-s pose on a 192 pixel picture cut around each person (confidence 0.3 or more,
+grown by 15% on each side) instead of YOLO26-M pose on the whole 1280 pixel frame.
+
+**On the server (AWS c7i-flex.large, Intel, 2 CPUs, in Docker).** With no GPU the four models run in
+OpenVINO, a faster CPU engine for the same weights. Time for one frame, 24 frames timed twice:
+
+| Model | PyTorch | OpenVINO |
+|---|---|---|
+| People, YOLO26-L at 1280 | 1,712 ms | 385 ms |
+| Ball and rim at 1280 | 155 ms | 63 ms |
+| Wrists, YOLO26-s pose on about 8 crops | 133 ms | 44 ms |
+| Looks, OSNet on about 8 people | 2,214 ms | 54 ms |
+
+The first 2 minutes of the labeled clip (10 shots, 595 of 2,868 frames looked at) took 329 seconds on
+the server, with making the OpenVINO copies included. It named all 10 shooters right, the same as the
+Mac on the same 2 minutes. Finding the shots first (`process_vid`) took 74 seconds. So the server needs
+about 3.4 seconds for each second of video. The full clip was not run on the server. Scaled up from the
+2 minutes, a 15 minute game would take about an hour.
+
+OpenVINO's boxes matched PyTorch's on the server (196 of 197 within 3 pixels). Its looks were close but
+not the same (lowest match 0.991 out of 1), because that chip does the maths in 16-bit floats.
+
+**Research on the Mac (2 CPU threads, the server's count).** Adding up the timings of each model gave
+about 104 ms per video frame against 743 ms before, about 7.2x cheaper. That was added up stage by
+stage, not timed as one run, and leaves out finding the shots and reading the video. It was not timed
+on the server (Intel, 2 CPUs).
+
+**Before.** The full run looked at every frame and took 48 minutes for the 14.7 minute clip on an Apple
+M5 Pro GPU, with other work running. On 2 CPU threads of that laptop, people, wrists and looks take about 1.3 s a
 frame, over 30 times slower than the video plays. The server has 2 CPUs and was not tested.
 
 Only `lap` went into `requirements.txt`. The rest is in `requirements-pickup.txt`, so the Docker image
-does not get it. The first run downloads the YOLO26 weights into the folder it is run from.
+does not get it. The first run downloads the YOLO26 weights into the folder it is run from, and on a
+machine with no GPU it also makes their OpenVINO copies there.
 
 ## Licenses
 
 | Part | License |
 |---|---|
-| YOLO26-L, YOLO26-M pose, the ByteTrack tracker (all from Ultralytics) | AGPL-3.0, same as the detector today |
+| YOLO26-L, YOLO26-s pose, the ByteTrack tracker (all from Ultralytics) | AGPL-3.0, same as the detector today |
 | `reid` (runs the looks model) | Apache-2.0 |
 | OSNet weights (`osnet_x1_0_msmt17_combineall`) | MIT on their Hugging Face page. They were trained on MSMT17, a research dataset whose terms were not checked |
 | `lap` (matches boxes to players) | BSD-2-Clause |
