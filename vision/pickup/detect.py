@@ -38,9 +38,11 @@ BEFORE_S, AFTER_S = 2, 0.5
 MIN_CROP, GROW, WRIST_IMAGE_SIZE = 0.3, 0.15, 192
 
 
-def detect(video_path, out_path, shot_times, tapped_frames):
+def detect(video_path, fps, out_path, shot_times, tapped_frames):
     """Save one .npz file with the boxes, wrists and looks near each shot.
 
+    fps: the frame rate the shot times were worked out with. The one in the file is not used, because
+    a browser recording can have a wrong one.
     shot_times: when the ball reached the rim, in seconds. tapped_frames: frames the user tapped players on.
     """
     import supervision as sv
@@ -71,7 +73,7 @@ def detect(video_path, out_path, shot_times, tapped_frames):
         found[name + "_frame"].append(np.full(len(rows), frame))
 
     video = cv.VideoCapture(str(video_path))
-    near, tapped = near_shots(shot_times, video.get(cv.CAP_PROP_FPS)), set(tapped_frames)
+    near, tapped = near_shots(shot_times, fps), set(tapped_frames)
     wanted = near | tapped
     for frame in range(max(wanted) + 1):
         if frame not in wanted:
@@ -111,7 +113,7 @@ def detect(video_path, out_path, shot_times, tapped_frames):
                 found["look_person"].append(people_so_far + sure)  # which row of `person` each look is of
         people_so_far += len(persons)
     np.savez_compressed(
-        out_path, fps=video.get(cv.CAP_PROP_FPS), **{name: np.concatenate(rows) for name, rows in found.items()}
+        out_path, fps=fps, **{name: np.concatenate(rows) for name, rows in found.items()}
     )
 
 

@@ -29,7 +29,7 @@ MATCH_WINDOW_S = 2.0
 NOT_SCORED = "not scored"
 
 
-def match_shots(labels, detections):
+def match_shots(labels, detections, window_s=MATCH_WINDOW_S):
     """Pair labeled shots with detections, closest times first, each used once.
 
     labels and detections are lists of (time_s, result).
@@ -39,7 +39,7 @@ def match_shots(labels, detections):
         (abs(detection_time - label_time), i, j)
         for i, (label_time, _) in enumerate(labels)
         for j, (detection_time, _) in enumerate(detections)
-        if abs(detection_time - label_time) <= MATCH_WINDOW_S
+        if abs(detection_time - label_time) <= window_s
     )
     used_labels, used_detections, pairs = set(), set(), []
     for _, i, j in close:
