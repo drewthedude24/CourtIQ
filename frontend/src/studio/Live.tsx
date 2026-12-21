@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FORM_COLUMNS, formatNumber, formatTime } from "../format";
 import { keepScreenOn, openCamera, recordingType, startRecording, type LiveRecording, type SendStatus } from "../live";
 import type { Session } from "../types";
@@ -15,7 +15,13 @@ const NOTHING_SENT: SendStatus = { sent: 0, waiting: 0, retrying: false };
 const pieces = (count: number) => `${count} ${count === 1 ? "piece" : "pieces"}`;
 
 // The Live tab: record in the browser while the server finds the shots.
-export default function Live({ onDone, onEnded }: { onDone: (sessionId: string) => void; onEnded: (sessionId: string) => void }) {
+// `pickupBox` is Studio's "Pickup game" checkbox, and `pickup` is whether it is ticked.
+export default function Live({ pickup, pickupBox, onDone, onEnded }: {
+  pickup: boolean;
+  pickupBox: ReactNode;
+  onDone: (sessionId: string) => void;
+  onEnded: (sessionId: string) => void;
+}) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -108,7 +114,7 @@ export default function Live({ onDone, onEnded }: { onDone: (sessionId: string) 
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // The video's own frame rate can't be read while it is still being recorded, so the camera says it.
-      body: JSON.stringify({ fps: stream.getVideoTracks()[0].getSettings().frameRate ?? 30, mime_type: mimeType }),
+      body: JSON.stringify({ fps: stream.getVideoTracks()[0].getSettings().frameRate ?? 30, mime_type: mimeType, pickup }),
     }).catch(() => null);
     setStarting(false);
     if (!response?.ok) return setError("Couldn't start a live session on the server. Check your connection and try again.");
@@ -162,6 +168,7 @@ export default function Live({ onDone, onEnded }: { onDone: (sessionId: string) 
       <header className="page-head">
         <h1>Live</h1>
         <div className="page-actions">
+          {(phase === "intro" || phase === "camera") && pickupBox}
           {phase === "camera" && (
             <button className={starting ? "button disabled" : "button"} type="button" disabled={starting} onClick={record}>
               Record

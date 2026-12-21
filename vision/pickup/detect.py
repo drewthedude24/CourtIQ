@@ -8,18 +8,18 @@ Four models look at the video:
            person give similar numbers. It sees clothes and body shape. Faces are not used.
 
 The shooter only matters around a shot, so the models only look at frames from 2 s before each shot
-to 0.5 s after it. People and looks also run on the frames the user tapped. Every other frame is skipped.
+to 0.5 s after it. Every other frame is skipped.
 
 The looks need the `reid` package (requirements-pickup.txt). It is imported only when this runs.
 """
 from collections import defaultdict
 from pathlib import Path
 
-import cv2 as cv
 import numpy as np
 import torch
 from ultralytics import YOLO
 
+from vision.pickup.people import frames_at, grow
 from vision.pickup.tracks import overlap
 
 BALL_MODEL = Path(__file__).resolve().parents[2] / "models" / "basketball_yolo.pt"
@@ -38,12 +38,14 @@ BEFORE_S, AFTER_S = 2, 0.5
 MIN_CROP, GROW, WRIST_IMAGE_SIZE = 0.3, 0.15, 192
 
 
-def detect(video_path, fps, out_path, shot_times, tapped_frames):
+def detect(video_path, fps, out_path, shot_times, also_frames=(), on_progress=lambda done, total: None):
     """Save one .npz file with the boxes, wrists and looks near each shot.
 
     fps: the frame rate the shot times were worked out with. The one in the file is not used, because
     a browser recording can have a wrong one.
-    shot_times: when the ball reached the rim, in seconds. tapped_frames: frames the user tapped players on.
+    shot_times: when the ball reached the rim, in seconds.
+    also_frames: more frames to find people on, and take their looks.
+    on_progress(done, total) counts the frames the models have looked at.
     """
     import supervision as sv
     from reid import ReIDModel
@@ -72,17 +74,9 @@ def detect(video_path, fps, out_path, shot_times, tapped_frames):
         found[name].append(rows)
         found[name + "_frame"].append(np.full(len(rows), frame))
 
-    video = cv.VideoCapture(str(video_path))
-    near, tapped = near_shots(shot_times, fps), set(tapped_frames)
-    wanted = near | tapped
-    for frame in range(max(wanted) + 1):
-        if frame not in wanted:
-            if not video.grab():  # moves past the frame without turning it into a picture
-                break
-            continue
-        read, picture = video.read()
-        if not read:
-            break
+    near, also = near_shots(shot_times, fps), set(also_frames)
+    wanted = near | also
+    for frame, picture in frames_at(video_path, wanted):
         found["frames_run"].append([frame])
         # Each row of `data` is x1, y1, x2, y2, confidence, class.
         seen = run(people, picture, conf=MIN_PERSON, classes=[PERSON, SPORTS_BALL])[0].boxes.data.cpu().numpy()
@@ -98,7 +92,7 @@ def detect(video_path, fps, out_path, shot_times, tapped_frames):
             save("rim", frame, ball_seen[(ball_seen[:, 5] == RIM) & (ball_seen[:, 4] >= MIN_RIM)][:, :4])
 
             boxes = persons[persons[:, 4] >= MIN_CROP, :4]
-            crops = [crop_around(box, picture.shape[1], picture.shape[0]) for box in boxes]
+            crops = [grow(box, GROW, picture.shape[1], picture.shape[0]) for box in boxes]
             if crops:
                 posed = run(pose, [picture[y0:y1, x0:x1] for x0, y0, x1, y1 in crops],
                             imgsz=WRIST_IMAGE_SIZE, conf=0.25)
@@ -106,12 +100,13 @@ def detect(video_path, fps, out_path, shot_times, tapped_frames):
                     pose_boxes, joints = one.boxes.xyxy.cpu().numpy(), one.keypoints.data.cpu().numpy()
                     save("wrist", frame, wrists_in_crop(pose_boxes, joints, box, x0, y0))
 
-        if frame % LOOK_EVERY == 0 or frame in tapped:
+        if frame % LOOK_EVERY == 0 or frame in also:
             sure = np.flatnonzero(persons[:, 4] >= MIN_LOOK)
             if len(sure):
                 found["look"].append(looks.extract_embeddings(sv.Detections(xyxy=persons[sure, :4]), picture))
                 found["look_person"].append(people_so_far + sure)  # which row of `person` each look is of
         people_so_far += len(persons)
+        on_progress(len(found["frames_run"]), len(wanted))
     np.savez_compressed(
         out_path, fps=fps, **{name: np.concatenate(rows) for name, rows in found.items()}
     )
@@ -131,13 +126,6 @@ def near_shots(shot_times, fps):
     """The frame numbers from BEFORE_S before each shot to AFTER_S after it."""
     return {frame for time in shot_times
             for frame in range(max(0, round((time - BEFORE_S) * fps)), round((time + AFTER_S) * fps) + 1)}
-
-
-def crop_around(box, width, height):
-    """The box grown by GROW of its size on every side, kept inside the picture: x0, y0, x1, y1."""
-    grow_x, grow_y = GROW * (box[2] - box[0]), GROW * (box[3] - box[1])
-    return (int(max(0, box[0] - grow_x)), int(max(0, box[1] - grow_y)),
-            int(min(width, box[2] + grow_x)), int(min(height, box[3] + grow_y)))
 
 
 def wrists_in_crop(pose_boxes, joints, box, x0, y0):

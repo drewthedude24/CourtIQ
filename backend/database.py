@@ -93,14 +93,14 @@ def delete_login(token_hash):
         connection.execute("DELETE FROM login_sessions WHERE token_hash = %s", (token_hash,))
 
 
-def create_session(session_id, user_id, original_filename, input_path):
+def create_session(session_id, user_id, original_filename, input_path, pickup=False):
     with connect() as connection:
         connection.execute(
             """
-            INSERT INTO sessions (id, user_id, original_filename, input_path, status)
-            VALUES (%s, %s, %s, %s, 'QUEUED')
+            INSERT INTO sessions (id, user_id, original_filename, input_path, pickup, status)
+            VALUES (%s, %s, %s, %s, %s, 'QUEUED')
             """,
-            (session_id, user_id, original_filename, str(input_path)),
+            (session_id, user_id, original_filename, str(input_path), pickup),
         )
 
 
@@ -113,6 +113,7 @@ def mark_processing(session_id):
 
 
 def mark_completed(session_id, output_path, events):
+    # A pickup game with shots goes straight on to who-shot. True when this is one.
     with connect() as connection:
         connection.execute("DELETE FROM shots WHERE session_id = %s", (session_id,))
         with connection.cursor() as cursor:
@@ -135,16 +136,20 @@ def mark_completed(session_id, output_path, events):
                     for index, event in enumerate(events, start=1)
                 ],
             )
-        connection.execute(
+        session = connection.execute(
             """
             UPDATE sessions
             SET status = 'COMPLETED', output_path = %s, completed_at = now(),
-                error_message = NULL
+                error_message = NULL,
+                who_shot_status = CASE WHEN pickup AND %s THEN 'QUEUED' END
             WHERE id = %s
+            RETURNING who_shot_status
             """,
-            (str(output_path), session_id),
-        )
+            (str(output_path), len(events) > 0, session_id),
+        ).fetchone()
         connection.execute("REFRESH MATERIALIZED VIEW monthly_stats")
+    # There is no session when the user deleted it while it was running.
+    return session is not None and session["who_shot_status"] == "QUEUED"
 
 
 def save_shot(session_id, shot_number, event):
@@ -186,8 +191,92 @@ def mark_failed(session_id, error_message):
         )
 
 
+def retry_who_shot(session_id):
+    # Queue a who-shot job that failed. False when it did not fail, or was queued again already.
+    with connect() as connection:
+        queued = connection.execute(
+            """
+            UPDATE sessions
+            SET who_shot_status = 'QUEUED', error_message = NULL
+            WHERE id = %s AND who_shot_status = 'FAILED'
+            RETURNING id
+            """,
+            (session_id,),
+        ).fetchone()
+    return queued is not None
+
+
+def fail_interrupted_who_shots():
+    # Called when the app starts. A who-shot job runs inside the app, so none can be running yet.
+    with connect() as connection:
+        connection.execute(
+            """
+            UPDATE sessions
+            SET who_shot_status = 'FAILED',
+                error_message = 'The server restarted before this was finished. Run it again.'
+            WHERE who_shot_status IN ('QUEUED', 'PROCESSING')
+            """
+        )
+
+
+def set_who_shot_status(session_id, status, error_message=None):
+    with connect() as connection:
+        connection.execute(
+            "UPDATE sessions SET who_shot_status = %s, error_message = %s WHERE id = %s",
+            (status, error_message, session_id),
+        )
+
+
+def save_shooters(session_id, shooters):
+    # shooters: one player number per shot, in shot order. None means not sure.
+    with connect() as connection:
+        # Clears who took each shot too (ON DELETE SET NULL).
+        connection.execute("DELETE FROM players WHERE session_id = %s", (session_id,))
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO players (session_id, number) VALUES (%s, %s)",
+                [(session_id, number) for number in sorted(set(shooters) - {None})],
+            )
+            cursor.executemany(
+                """
+                UPDATE shots SET player_id = players.id
+                FROM players
+                WHERE players.session_id = shots.session_id AND players.number = %s
+                  AND shots.session_id = %s AND shots.shot_number = %s
+                """,
+                [(number, session_id, shot_number) for shot_number, number in enumerate(shooters, start=1)],
+            )
+        connection.execute(
+            "UPDATE sessions SET who_shot_status = 'COMPLETED', error_message = NULL WHERE id = %s", (session_id,)
+        )
+
+
+def name_player(session_id, player_id, name):
+    # Two players with the same name are one person who was found twice, so their shots are put together.
+    with connect() as connection:
+        # Two names saved at the same moment take turns, so the second one sees the first.
+        connection.execute("SELECT FROM sessions WHERE id = %s FOR UPDATE", (session_id,))
+        same = connection.execute(
+            "SELECT id FROM players WHERE session_id = %s AND id <> %s AND lower(name) = lower(%s)",
+            (session_id, player_id, name),
+        ).fetchone()
+        if same is None:
+            connection.execute("UPDATE players SET name = %s WHERE id = %s", (name, player_id))
+        else:
+            connection.execute("UPDATE shots SET player_id = %s WHERE player_id = %s", (same["id"], player_id))
+            connection.execute("DELETE FROM players WHERE id = %s", (player_id,))
+
+
+def set_shooter(session_id, shot_number, player_id):
+    with connect() as connection:
+        connection.execute(
+            "UPDATE shots SET player_id = %s WHERE session_id = %s AND shot_number = %s",
+            (player_id, session_id, shot_number),
+        )
+
+
 def delete_session(session_id, user_id):
-    # Its shots go too: their foreign key has ON DELETE CASCADE (db/schema.sql).
+    # Its shots and players go too: their foreign keys have ON DELETE CASCADE (db/schema.sql).
     # Returns False when this user has no such session.
     with connect() as connection:
         deleted = connection.execute(
@@ -218,11 +307,28 @@ def get_session(session_id, user_id):
 
         session["shots"] = connection.execute(
             """
-            SELECT shot_number, result, timestamp_s, reason,
+            SELECT shot_number, result, timestamp_s, reason, player_id,
                    knee_bend_deg, elbow_bend_deg, arm_angle_deg, jump, flight_time_s
             FROM shots
             WHERE session_id = %s
             ORDER BY shot_number
+            """,
+            (session_id,),
+        ).fetchall()
+
+        # The box score.
+        session["players"] = connection.execute(
+            """
+            SELECT players.id, players.number, players.name,
+                   count(*) FILTER (WHERE shots.result = 'MAKE') AS makes,
+                   count(*) FILTER (WHERE shots.result = 'MISS') AS misses,
+                   round(100.0 * count(*) FILTER (WHERE shots.result = 'MAKE')
+                         / nullif(count(shots.id), 0), 1)::float AS shooting_pct
+            FROM players
+            LEFT JOIN shots ON shots.player_id = players.id AND shots.session_id = players.session_id
+            WHERE players.session_id = %s
+            GROUP BY players.id
+            ORDER BY players.number
             """,
             (session_id,),
         ).fetchall()
@@ -257,7 +363,7 @@ def list_sessions(user_id, month=None):
         return connection.execute(
             """
             SELECT sessions.id, sessions.original_filename, sessions.status,
-                   sessions.created_at,
+                   sessions.created_at, sessions.pickup,
                    count(shots.result) FILTER (WHERE shots.result = 'MAKE') AS makes,
                    count(shots.result) FILTER (WHERE shots.result = 'MISS') AS misses,
                    round(100.0 * count(shots.result) FILTER (WHERE shots.result = 'MAKE')
@@ -277,6 +383,7 @@ def list_sessions(user_id, month=None):
 
 def get_form_trend(user_id):
     # Each session's average form numbers, oldest first, to see them change over time.
+    # Without pickup games, since other people took those shots.
     # The spread says how much a number changed from shot to shot inside the session, so a
     # gap between two sessions can be compared with it.
     with connect() as connection:
@@ -288,7 +395,7 @@ def get_form_trend(user_id):
                    {FORM_AGGREGATES}
             FROM sessions
             JOIN shots ON shots.session_id = sessions.id
-            WHERE sessions.user_id = %s
+            WHERE sessions.user_id = %s AND NOT sessions.pickup
             GROUP BY sessions.id
             -- Every measured shot has a flight time, so this leaves out sessions
             -- that were processed before form was measured.
@@ -301,7 +408,8 @@ def get_form_trend(user_id):
 
 def get_jump_shots(user_id):
     # Every shot of every finished session, oldest session first and in the order the shots
-    # were taken. backend/fatigue.py fits its model from these rows.
+    # were taken. backend/fatigue.py fits its model from these rows. Without pickup games, since
+    # other people took those shots.
     with connect() as connection:
         return connection.execute(
             """
@@ -309,7 +417,7 @@ def get_jump_shots(user_id):
                    shots.shot_number, shots.jump, shots.result
             FROM sessions
             JOIN shots ON shots.session_id = sessions.id
-            WHERE sessions.user_id = %s
+            WHERE sessions.user_id = %s AND NOT sessions.pickup
             ORDER BY sessions.created_at, shots.shot_number
             """,
             (user_id,),

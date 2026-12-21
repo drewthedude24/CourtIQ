@@ -51,6 +51,7 @@ export default function SessionsTable({ sessions, selectedId, disabled, onSelect
                   {numbered && <td className="num">{sessions.length - index}</td>}
                   <td className="clip">
                     {canOpen ? <button type="button">{row.original_filename}</button> : row.original_filename}
+                    {row.pickup && <span className="detail"> Pickup game</span>}
                   </td>
                   <td className="wide-only">{formatDate(row.created_at)}</td>
                   {/* An unfinished session has no counts yet, so its cells stay empty. */}

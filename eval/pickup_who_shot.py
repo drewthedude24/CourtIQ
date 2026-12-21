@@ -7,8 +7,10 @@ Reads the hand-checked labels in eval/pickup_*.csv, runs the models on video/you
 python -m eval.pickup_who_shot --replay  skips the video: it scores the boxes a full run saved in
 eval/output/. Seconds instead of minutes.
 
-The user's taps come from the labels: the first three clear boxes of each player are marked 1, 2, 3
-in the "tapped" column of pickup_players.csv. It scores one tap per player, then all three.
+It scores two ways to know who is who. First the way the app does it: the people are found by
+themselves, and each one gets the name of the real player who took most of their shots. Then, to compare
+with, three boxes of each player are given: the ones marked 1, 2, 3 in the "tapped" column of
+pickup_players.csv.
 
 The shot times come from the labels, so this does not count shots the detector misses.
 
@@ -20,13 +22,14 @@ import csv
 import json
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import cv2 as cv
 import numpy as np
 
 from eval.score import match_shots
-from vision.pickup.pipeline import find_shooters, name_people, shooters_in_found, shooters_in_video
+from vision.pickup.pipeline import find_shooter_boxes, name_people, name_shooters, shooters_in_found, shooters_in_video
 from vision.pickup.tracks import overlap
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +39,7 @@ VIDEO_PATH = PROJECT_ROOT / "video" / "youtube" / f"{CLIP}.mp4"
 FOUND_PATH = EVAL_DIR / "output" / "pickup" / f"{CLIP}.npz"
 # What an --end-to-end run saves: the shot detector's files, and what the who-shot models found.
 SHOTS_DIR = FOUND_PATH.with_name(f"{CLIP}_end_to_end")
-SHOTS_FOUND_PATH = FOUND_PATH.with_name(f"{CLIP}_end_to_end.npz")
+SHOTS_FOUND_PATH = SHOTS_DIR / "who_shot.npz"
 GAME_2_START_S = 549.5
 # A found box is the labeled person when the two overlap this much.
 SAME_BOX = 0.6
@@ -75,8 +78,33 @@ def main():
         detect(VIDEO_PATH, video_fps(), FOUND_PATH, [float(shot["time_s"]) for shot in read_csv("pickup_shooters.csv")],
                [int(label["frame"]) for label in read_csv("pickup_players.csv") if label["tapped"]])
     found = dict(np.load(FOUND_PATH))
-    for taps in (1, 3):
-        score(found, taps)
+    shots = read_csv("pickup_shooters.csv")
+    cuts = [int(row["frame"]) for row in read_csv("pickup_cuts.csv")]
+    times = [float(shot["time_s"]) for shot in shots]
+
+    print("\n## People found by themselves, as in the app")
+    people, _ = shooters_in_found(found, times, cuts)
+    names = main_players(zip(people, (shot["shooter"] for shot in shots)))
+    print_people(people, names)
+    print_score(shots, [names.get(person) for person in people])
+
+    print("\n## Three boxes of each player given")
+    print_score(shots, shooters_from_marked_boxes(found, times, cuts))
+
+
+def main_players(pairs):
+    """{person: the player who took most of the shots given to that person}, from (person, real shooter) pairs."""
+    shots = {}
+    for person, player in pairs:
+        if person is not None:
+            shots.setdefault(person, Counter())[player] += 1
+    return {person: players.most_common(1)[0][0] for person, players in shots.items()}
+
+
+def print_people(people, names):
+    """How many people the shots were given to, for how many real players."""
+    print(f"\n{len(set(people) - {None})} people with shots, for {len(set(names.values()))} real players: "
+          + ", ".join(f"{person} is {names[person]}" for person in sorted(names)))
 
 
 def video_fps():
@@ -85,19 +113,13 @@ def video_fps():
 
 def end_to_end():
     """Find the shots, then who took them, the way the website will. Print the score."""
-    taps = {}  # the middle of each tapped box
-    for label in read_csv("pickup_players.csv"):
-        if label["tapped"]:
-            x1, y1, x2, y2 = (float(label[k]) for k in ("x1", "y1", "x2", "y2"))
-            taps.setdefault(label["player"], []).append((int(label["frame"]), (x1 + x2) / 2, (y1 + y2) / 2))
-
     if "--replay" not in sys.argv:
         from backend.app import load_vision_processor
 
         start = time.perf_counter()
         events = load_vision_processor()(str(VIDEO_PATH), str(SHOTS_DIR))
         shots_done = time.perf_counter()
-        shooters_in_video(VIDEO_PATH, video_fps(), [event["timestamp_s"] for event in events], taps, SHOTS_FOUND_PATH)
+        shooters_in_video(VIDEO_PATH, video_fps(), [event["timestamp_s"] for event in events], SHOTS_DIR)
         print(f"\nFinding the shots took {shots_done - start:.0f} s, "
               f"who shot {time.perf_counter() - shots_done:.0f} s.")
 
@@ -107,19 +129,22 @@ def end_to_end():
     times = [event["timestamp_s"] for event in events]
     cuts = [int(row["frame"]) for row in read_csv("pickup_cuts.csv")]
     for title, known_cuts in (("No cuts given, as in the app", ()), ("Cuts marked by hand", cuts)):
-        print(f"\n## {title}\n")
-        score_end_to_end(events, shooters_in_found(found, times, taps, known_cuts))
+        print(f"\n## {title}")
+        score_end_to_end(events, shooters_in_found(found, times, known_cuts)[0])
 
 
-def score_end_to_end(events, shooters):
+def score_end_to_end(events, people):
     """Print how many of all the labeled shots were found and given the right name and result."""
     labels = [(float(shot["time_s"]), (shot["result"].upper(), shot["shooter"]))
               for shot in read_csv("pickup_shooters.csv")]
-    detected = [(event["timestamp_s"], (event["result"], name)) for event, name in zip(events, shooters)]
+    detected = [(event["timestamp_s"], (event["result"], person)) for event, person in zip(events, people)]
     pairs, missed, false = match_shots(labels, detected, window_s=SAME_SHOT_S)
+    names = main_players((person, shooter) for (_, (_, shooter)), (_, (_, person)) in pairs)
+    print_people(people, names)
 
     right = result_right = both_right = not_sure = 0
-    for (time_s, (result, shooter)), (_, (said_result, said)) in pairs:
+    for (time_s, (result, shooter)), (_, (said_result, person)) in pairs:
+        said = names.get(person)
         right += said == shooter
         not_sure += said is None
         result_right += said_result == result
@@ -127,7 +152,7 @@ def score_end_to_end(events, shooters):
         if said != shooter:
             print(f"  {time_s} s: was {shooter}, said {said or 'not sure'}")
     print("  missed: " + ", ".join(f"{time_s} s" for time_s, _ in missed))
-    print("  not a labeled shot: " + ", ".join(f"{time_s:.1f} s ({name or 'not sure'})" for time_s, (_, name) in false))
+    print("  not a labeled shot: " + ", ".join(f"{time_s:.1f} s ({names.get(person, person) or 'not sure'})" for time_s, (_, person) in false))
 
     print(f"\n| Of all {len(labels)} shots | |\n|---|---|")
     print(f"| Right shooter | {right} ({right / len(labels):.0%}) |")
@@ -136,30 +161,31 @@ def score_end_to_end(events, shooters):
     print(f"| Missed shot | {len(missed)} |")
     print(f"| Right shooter and right make/miss | {both_right} ({both_right / len(labels):.0%}) |")
     print(f"\nMake/miss right on {result_right} of {len(pairs)} found shots ({result_right / len(pairs):.0%}).")
-    named = sum(name is not None for _, (_, name) in false)
-    print(f"False shots: {len(false)}, and {named} of them got a name.")
+    named = sum(person is not None for _, (_, person) in false)
+    print(f"False shots: {len(false)}, and {named} of them went to a person.")
 
 
-def score(found, taps):
-    """Name everyone from this many taps per player, find the shooters, and print how it went."""
-    people, shots = read_csv("pickup_players.csv"), read_csv("pickup_shooters.csv")
-    cuts = [int(row["frame"]) for row in read_csv("pickup_cuts.csv")]
+def shooters_from_marked_boxes(found, times, cuts):
+    """The shooters when three boxes of each player are given. Also prints how many other boxes were named right."""
     tapped, others = {}, []
-    for label in people:
-        if label["tapped"] and int(label["tapped"]) <= taps:
+    for label in read_csv("pickup_players.csv"):
+        if label["tapped"]:
             tapped.setdefault(label["player"], []).append(find_box(found, label))
         else:
             others.append(label)
-    # Only frames near a shot or tapped were looked at, so only the labels on them can be named.
+    # Only frames near a shot or marked were looked at, so only the labels on them can be named.
     looked_at = set(found["frames_run"].tolist())
     others = [label for label in others if int(label["frame"]) in looked_at]
     tracks, names = name_people(found, tapped, cuts)
-    shooters = find_shooters(found, tracks, names, [float(shot["time_s"]) for shot in shots], cuts)
-
-    print(f"\n## Taps per player: {taps}\n")
     rows = [find_box(found, label) for label in others]
     named = sum(row is not None and names[row] == label["player"] for row, label in zip(rows, others))
-    print(f"Named {named} of {len(others)} labeled player boxes right ({named / len(others):.1%}).\n")
+    print(f"\nNamed {named} of {len(others)} labeled player boxes right ({named / len(others):.1%}).")
+    return name_shooters(names, find_shooter_boxes(found, tracks, times, cuts))
+
+
+def print_score(shots, shooters):
+    """Print how many of the labeled shots got the right name, a wrong one, or none."""
+    print()
     for shot, shooter in zip(shots, shooters):
         if shooter != shot["shooter"]:
             print(f"  {shot['time_s']} s {shot['kind']}: was {shot['shooter']}, said {shooter or 'not sure'}")

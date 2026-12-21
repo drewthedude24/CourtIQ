@@ -57,12 +57,34 @@ ALTER TABLE shots
     ADD COLUMN IF NOT EXISTS jump           real,
     ADD COLUMN IF NOT EXISTS flight_time_s  real;
 
+-- A pickup game is a session where several people shoot. who_shot_status is the second job, which
+-- finds out who took each shot. It starts once the shots are found, and stays NULL when there are none.
+ALTER TABLE sessions
+    ADD COLUMN IF NOT EXISTS pickup          boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS who_shot_status text
+        CHECK (who_shot_status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'));
+
+-- The people who shot in a pickup game. Number 1 took the most shots when they were found.
+-- name is NULL until the user types one.
+CREATE TABLE IF NOT EXISTS players (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    session_id text NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    number     integer NOT NULL,
+    name       text,
+    UNIQUE (session_id, number)
+);
+
+-- Who took the shot. NULL means not sure, or not a pickup game.
+ALTER TABLE shots
+    ADD COLUMN IF NOT EXISTS player_id bigint REFERENCES players (id) ON DELETE SET NULL;
+
 -- Holds every column a per-session make/miss count needs, so Postgres can answer
 -- from this index alone and never open the table (see docs/query-optimization.md).
 CREATE INDEX IF NOT EXISTS shots_session_id_result_idx ON shots (session_id, result);
 
 -- Makes and misses per person per month, saved so the trend chart reads 12 rows instead of
 -- every shot. backend/database.py refreshes it whenever a session's shots are saved.
+-- Pickup games are left out, since other people took those shots.
 -- Dropped and made again on every start, so a change here (like adding user_id) reaches
 -- databases that already have the old version. Making it costs the same as one refresh.
 DROP MATERIALIZED VIEW IF EXISTS monthly_stats;
@@ -73,4 +95,5 @@ SELECT sessions.user_id,
        count(*) FILTER (WHERE shots.result = 'MISS') AS misses
 FROM shots
 JOIN sessions ON sessions.id = shots.session_id
+WHERE NOT sessions.pickup
 GROUP BY 1, 2;

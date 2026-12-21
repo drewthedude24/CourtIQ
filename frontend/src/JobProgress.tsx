@@ -9,6 +9,8 @@ const STAGES = [
   { key: "detect", label: "Find shots", share: 3 },
   { key: "form", label: "Measure form", share: 1 },
 ] as const;
+// Naming the shooters of a pickup game is a job of its own, after those three.
+const WHO_SHOT_STAGES = [{ key: "who_shot", label: "Find who shot", share: 1 }] as const;
 
 type Props = {
   filename: string;
@@ -24,7 +26,8 @@ const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 // never from a timer. Finished steps are full, the current one grows, later ones are empty.
 export default function JobProgress({ filename, upload, progress }: Props) {
   const stage = upload ? "upload" : (progress?.stage ?? "detect");
-  const current = STAGES.findIndex((s) => s.key === stage);
+  const stages = stage === "who_shot" ? WHO_SHOT_STAGES : STAGES;
+  const current = stages.findIndex((s) => s.key === stage);
   const done = upload ? upload.sent : (progress?.done ?? 0);
   const total = upload ? upload.total : (progress?.total ?? 0);
   // Before the detector reports its first frame there is no count yet. A live session has a
@@ -42,7 +45,9 @@ export default function JobProgress({ filename, upload, progress }: Props) {
 
   let doing = "Getting the detector ready";
   if (upload) doing = `Uploading, ${megabytes(done)} of ${megabytes(total)} MB`;
-  else if (counted && stage === "detect") doing = `Finding shots, frame ${done.toLocaleString()} of ${total.toLocaleString()}`;
+  else if (stage === "who_shot") {
+    if (done > 0) doing = `Finding who shot, frame ${done.toLocaleString()}` + (counted ? ` of ${total.toLocaleString()}` : "");
+  } else if (counted && stage === "detect") doing = `Finding shots, frame ${done.toLocaleString()} of ${total.toLocaleString()}`;
   else if (progress && stage === "detect") doing = `Finding shots, frame ${done.toLocaleString()}`;
   else if (counted) doing = `Measuring form, shot ${done} of ${total}`;
 
@@ -53,7 +58,7 @@ export default function JobProgress({ filename, upload, progress }: Props) {
       <div className="job-now">
         {counted && <strong>{percent}%</strong>}
         <p>
-          <span className="detail">{counted ? "of step" : "Step"} {current + 1} of {STAGES.length}</span>
+          <span className="detail">{counted ? "of step" : "Step"} {current + 1} of {stages.length}</span>
           <span>{doing}</span>
         </p>
       </div>
@@ -65,9 +70,9 @@ export default function JobProgress({ filename, upload, progress }: Props) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={counted ? percent : undefined}
-        aria-valuetext={`Step ${current + 1} of ${STAGES.length}, ${STAGES[current].label}` + (counted ? `, ${percent}%` : "")}
+        aria-valuetext={`Step ${current + 1} of ${stages.length}, ${stages[current].label}` + (counted ? `, ${percent}%` : "")}
       >
-        {STAGES.map((s, index) => {
+        {stages.map((s, index) => {
           const state = index < current ? "done" : index === current ? "active" : "waiting";
           const filled = index < current ? 1 : index === current ? fraction : 0;
           return (
@@ -85,7 +90,9 @@ export default function JobProgress({ filename, upload, progress }: Props) {
         {secondsLeft !== null && `About ${formatTime(secondsLeft)} left in this step. `}
         {upload
           ? "Keep this page open until the upload finishes."
-          : "The work happens on the server, so you can leave and come back."}
+          : stage === "who_shot"
+            ? "A full game can take about an hour on the server. You can close this page and come back."
+            : "The work happens on the server, so you can leave and come back."}
       </p>
     </div>
   );

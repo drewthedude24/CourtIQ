@@ -5,10 +5,12 @@ import type { Session } from "./types";
 export function uploadVideo(
   file: File,
   onProgress: (sent: number, total: number) => void,
+  pickup = false,
 ): Promise<Session> {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("pickup", String(pickup));
 
     const request = new XMLHttpRequest();
     request.open("POST", "/api/sessions");
