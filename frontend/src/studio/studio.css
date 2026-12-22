@@ -1742,28 +1742,288 @@ button.button {
   margin-bottom: 24px;
 }
 
+/* One line of facts: a big number, what it counts, and who did it. */
+.highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  list-style: none;
+}
+
+.highlights b {
+  color: var(--paint);
+  font-family: var(--condensed);
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.highlights strong {
+  color: var(--paint);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The box score: one row per player, most makes first. */
+.board {
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--paint);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.board-row {
+  display: grid;
+  grid-template:
+    "rank face who made pct bar squares" minmax(52px, auto)
+    "bodies bodies bodies bodies bodies bodies bodies" auto
+    / 20px 52px minmax(0, 200px) 60px 60px 96px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--paint-dim);
+}
+
+.board-row.not-sure {
+  grid-template-rows: minmax(32px, auto);
+}
+
+.rank {
+  grid-area: rank;
+  color: var(--muted);
+  font-family: var(--condensed);
+  font-size: 1.375rem;
+  font-style: italic;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* The pictures are a whole body, so the top of one is the head and chest. */
+.face {
+  display: grid;
+  grid-area: face;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  background: var(--ink-hi);
+}
+
+.face img {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  object-position: top;
+}
+
+button.face {
+  cursor: pointer;
+}
+
+.face[aria-expanded="true"] {
+  outline: 2px solid var(--paint);
+}
+
+button.face:focus-visible {
+  outline: 2px solid var(--ball);
+}
+
+.who {
+  grid-area: who;
+  min-width: 0;
+}
+
+.not-sure .who {
+  grid-column: rank / who;
+}
+
+/* A name that can be typed over. It looks like text until it is pointed at or typed in. */
+.name-field {
+  display: flex;
+  align-items: center;
+  margin-left: -8px;
+}
+
+.name-field input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px;
+  border: 0;
+  color: var(--paint);
+  background: none;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  field-sizing: content;
+}
+
+.name-field input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.name-field input:hover,
+.name-field input:focus {
+  background: var(--ink-hi);
+}
+
+.name-field svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.made {
+  grid-area: made;
+  font-family: var(--condensed);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+}
+
+.made small {
+  color: var(--muted);
+  font-size: 1.25rem;
+}
+
+.pct {
+  grid-area: pct;
+  font-weight: 600;
+  text-align: right;
+}
+
+.pct-bar {
+  grid-area: bar;
+  height: 4px;
+  background: var(--ink-hi);
+}
+
+.pct-bar span {
+  display: block;
+  height: 100%;
+  background: var(--paint);
+  transform-origin: left;
+  animation: fill-bar 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fill-bar {
+  from { transform: scaleX(0); }
+}
+
+/* Every shot of one player, drawn like the chips by the replay. The button is bigger than its
+   square, so it is easy to hit. */
+.squares {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: squares;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.squares button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  animation: show-shot 150ms ease-out backwards;
+}
+
+.squares button::before {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  content: "";
+  transition: transform 150ms ease-out;
+}
+
+.squares .make::before {
+  background: var(--make);
+}
+
+.squares .miss::before {
+  border: 2px solid var(--miss);
+}
+
+.squares button:hover::before {
+  transform: scale(1.25);
+}
+
+@keyframes show-shot {
+  from { opacity: 0; }
+}
+
 .bodies {
   display: flex;
-  gap: 4px;
-  margin-bottom: 6px;
+  grid-area: bodies;
+  gap: 8px;
+  padding: 10px 0 6px;
 }
 
 .bodies img {
-  width: 56px;
-  height: 122px;
+  max-width: 32%;
+  height: 200px;
   object-fit: contain;
 }
 
-.name-field {
-  width: 100%;
-  max-width: 240px;
-  padding: 8px 10px;
-  border: 0;
-  border-bottom: 2px solid var(--paint);
-  color: var(--paint);
-  background: var(--ink-hi);
-  font: inherit;
-  font-size: 1rem;
+@media (prefers-reduced-motion: reduce) {
+  .pct-bar span,
+  .squares button {
+    animation: none;
+  }
+}
+
+/* No room for the squares beside the numbers: they get their own line, big enough for a thumb,
+   and the bar goes under the numbers. */
+@media (max-width: 1160px) {
+  .board-row {
+    grid-template:
+      "rank face who made pct" minmax(26px, auto)
+      "rank face who bar bar" minmax(26px, auto)
+      "squares squares squares squares squares" auto
+      "bodies bodies bodies bodies bodies" auto
+      / 16px 52px minmax(0, 1fr) 60px 52px;
+    column-gap: 12px;
+  }
+
+  .made,
+  .pct {
+    align-self: end;
+  }
+
+  .pct-bar {
+    align-self: start;
+    margin-top: 6px;
+  }
+
+  .squares {
+    margin-left: -7px;
+  }
+
+  .squares button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .squares button::before {
+    width: 24px;
+    height: 24px;
+  }
 }
 
 .review-controls.who-shot img {
