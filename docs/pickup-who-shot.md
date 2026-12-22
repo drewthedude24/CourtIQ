@@ -103,15 +103,17 @@ gave the same names, shot for shot.
 
 | Of all 94 shots | |
 |---|---|
-| **Right shooter** | **77 (82%)** |
+| **Right shooter** | **81 (86%)** |
 | Wrong shooter | 3 |
-| Not sure | 4 |
-| Missed by the shot detector | 10 |
-| Right shooter and right make or miss | 75 (80%) |
+| Not sure | 3 |
+| Missed by the shot detector | 7 |
+| Right shooter and right make or miss | 80 (85%) |
 
-- **Make or miss** was right on 82 of the 84 shots it found.
-- **False shots: 10, and all 10 went to a player.** So a box score would count shots nobody took in
-  live play. `pickup-shot-detector.md` says 7 because it leaves out three that match labels marked
+- **This was 77 right, 4 not sure and 10 missed** with the first shot rules for pickup games. The way it names
+  people did not change. The newer shot rules find more shots, and they were tuned on this same game.
+- **Make or miss** was right on 86 of the 87 shots it found.
+- **False shots: 6, and all 6 went to a player.** So a box score would count shots nobody took in
+  live play. `pickup-shot-detector.md` says 3 because it leaves out three that match labels marked
   `not scored`, such as shots between games or in a replay. The app can't tell those apart, so here
   they count as false.
 - **Video edits don't matter here.** The app doesn't know where a video was edited. Leaving out the cuts
