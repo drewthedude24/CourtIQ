@@ -406,3 +406,75 @@ def test_fast_swish_never_seen_at_rim_height_is_a_make():
     events = play(RimShotDetector(), swish)
 
     assert [event["result"] for event in events] == ["MAKE"]
+
+
+def flight(x, y, vx, vy, frames):
+    """Ball positions in free flight, in pixels and pixels per frame. A rim is 0.457 m, so here gravity
+    adds 1.43 px a frame to the speed down (vy)."""
+    gravity = 9.81 / 0.457 * 60 / FPS ** 2
+    return [(round(x + vx * i), round(y + vy * i + gravity / 2 * i * i)) for i in range(frames)]
+
+
+def test_weak_boxes_on_a_flight_are_the_ball():
+    # A dim gym: the model is never sure, but the boxes fall the way a ball does.
+    path = flight(200, 290, 10, 0, 14) + [(331, 425), (331, 440), (331, 455)]
+
+    events = play(RimShotDetector(), [(x, y, 18, 0.3) for x, y in path])
+
+    assert [event["result"] for event in events] == ["MAKE"]
+
+
+def test_pass_that_flies_in_front_of_the_hoop_is_not_a_shot():
+    # Crosses the hoop in the picture fast and flat, on one curve from side to side.
+    assert play(RimShotDetector(), flight(130, 385, 16, -3, 26) + NO_BALL) == []
+
+
+def test_ball_seen_falling_into_the_rim_and_then_lost_is_a_shot():
+    # The last sighting is 0.7 hoop-widths above the rim line.
+    events = play(RimShotDetector(), flight(270, 280, 5, 3, 9) + NO_BALL)
+
+    assert [event["result"] for event in events] == ["MISS"]
+
+
+def test_layup_that_hits_the_front_of_the_rim_from_below_is_a_miss():
+    # Comes up from under the hoop, touches the rim and drops back without ever being above it.
+    up = [(290 + 4 * i, 520 - 12 * i) for i in range(10)]
+    down = [(330 + 5 * i, 414 + 9 * i) for i in range(1, 9)]
+
+    events = play(RimShotDetector(), up + down + NO_BALL)
+
+    assert [event["result"] for event in events] == ["MISS"]
+    assert events[0]["reason"] == "ball did not get over the rim"
+
+
+def test_background_called_a_ball_is_not_seen_below_the_rim():
+    # The model is sure that something behind the net is a ball, all through the video. The shot hits
+    # the rim and a player grabs the rebound right there.
+    detector = RimShotDetector()
+    background = ball(330, 440)
+    path = [None] * (4 * FPS) + ARC_TO_RIM + [(322, 384), (316, 382)] + NO_BALL
+    results = [
+        detector.update([hoop(), background] + ([ball(*position)] if position else []), i / FPS)
+        for i, position in enumerate(path)
+    ]
+
+    assert [result["result"] for result in results if result["event"]] == ["MISS"]
+
+
+def test_ball_much_bigger_than_the_rim_allows_is_not_at_the_hoop():
+    # Someone close to the camera lowers a ball past the rim line: it is as wide as the hoop itself.
+    path = [(330, 376 + 8 * i, 30) for i in range(12)]
+
+    assert play(RimShotDetector(), path + NO_BALL) == []
+
+
+def test_second_ball_already_under_the_rim_does_not_start_a_shot():
+    # One player shoots while another carries a ball under the hoop.
+    detector = RimShotDetector()
+    shot = [None] * 3 + flight(150, 330, 3, -14, 12)
+    results = [
+        detector.update([hoop(), ball(300 + 4 * i, 440)] + ([ball(*high)] if high else []), i / FPS)
+        for i, high in enumerate(shot)
+    ]
+
+    assert not any(result["status"] == "TRACKING" for result in results)

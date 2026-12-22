@@ -41,11 +41,12 @@ flowchart LR
     ECR -- "pull image" --> EC2
 ```
 
-1. **Find the ball and the hoop.** A YOLO model looks at every 4th frame, and at every frame
-   once a shot is on its way to the rim.
+1. **Find the ball and the hoop.** A YOLO model looks at every 6th frame, and at every frame
+   once a ball is near the rim.
 2. **Call the shot.** A shot is the ball coming down from above the rim to rim height within
-   a second. If the ball then shows up under the rim twice, it's a make. If it bounces back
-   above the rim, it's a miss. ([vision/rim_shot_detector.py](vision/rim_shot_detector.py))
+   a second. If the ball then shows up under the rim twice, it's a make. If it bounces on the rim,
+   CourtIQ keeps watching until it drops in or falls away. A pass that flies straight past the
+   hoop doesn't count. ([vision/rim_shot_detector.py](vision/rim_shot_detector.py))
 3. **Measure the form.** For the 2.5 seconds before each shot, MediaPipe finds the shooter's
    joints and CourtIQ measures five numbers: knee bend, elbow bend, arm angle at release,
    jump height and the ball's flight time. ([vision/shot_form.py](vision/shot_form.py))
@@ -74,7 +75,7 @@ Measured on 6 clips I filmed by hand, 63 shots in total (32 makes, 31 misses):
 
 | Found | Make or miss called right | False shots | Fully correct |
 |---|---|---|---|
-| 62 of 63 | 60 of 62 | 0 | 60 of 63 (95%) |
+| 63 of 63 | 61 of 63 | 0 | 61 of 63 (97%) |
 
 The rules were tuned on these same 6 clips, so new clips will probably score a bit lower.
 Every version of the detector and its score is in

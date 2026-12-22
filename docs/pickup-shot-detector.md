@@ -5,35 +5,40 @@ every tip-in. This is why, what changed, and how well it works now.
 
 ## Results
 
-Full runs of the detector before and after, on a Mac. **Fully right** means the shot was found and
-called make or miss correctly.
+Full runs of the detector on a Mac, with three versions of the rules: the ones for solo shooting, the first
+ones for pickup games, and the ones used now. **Fully right** means the shot was found and called make or
+miss correctly.
 
-| Clip | Players | Light and camera | Shots | Before | After | False shots before / after |
-|---|---|---|---|---|---|---|
-| **Never used to build the rules or the model** | | | | | | |
-| `UyN5bq6wqWg_A` | 3v3 | Sunny evening, behind half court | 22 | 5 | 22 | 0 / 1 |
-| `UyN5bq6wqWg_B` | 3v3 | Sunny evening, another angle | 9 | 4 | 9 | 0 / 2 |
-| `UyN5bq6wqWg_C` | 4v4 | Long shadows, people in front | 6 | 4 | 6 | 0 / 0 |
-| **Used to build the rules or pick the model** | | | | | | |
-| `xQlSrT6644E` | 3v3 | Daylight, behind half court | 94 | 46 | 82 | 3 / 7 |
-| `jayf3lbs3TI` | 4v4 | Overcast, from the side | 20 | 11 | 18 | 0 / 2 |
-| `qptoUUXzjpI` | 3v3 | Gym, phone on the floor, two hoops | 14 | 0 | 9 | 1 / 3 |
-| `HsvTKb8h4hw` | 4v4 | Dusk, hoop seen from the side | 28 | 0 | 5 | 0 / 3 |
-| **All pickup clips** | | | **193** | **70** | **151** | **4 / 18** |
-| **Solo clips** (`eval/labels.csv`) | 1 | | 63 | 60 | 60 | 0 / 0 |
+| Clip | Players | Light and camera | Shots | Solo rules | First pickup rules | Now | False shots |
+|---|---|---|---|---|---|---|---|
+| **Never used to build the rules or the model** | | | | | | | |
+| `UyN5bq6wqWg_A` | 3v3 | Sunny evening, behind half court | 22 | 5 | 22 | 22 | 0 / 1 / 0 |
+| `UyN5bq6wqWg_B` | 3v3 | Sunny evening, another angle | 9 | 4 | 9 | 9 | 0 / 2 / 0 |
+| `UyN5bq6wqWg_C` | 4v4 | Long shadows, people in front | 6 | 4 | 6 | 6 | 0 / 0 / 0 |
+| **Used to build the rules or pick the model** | | | | | | | |
+| `xQlSrT6644E` | 3v3 | Daylight, behind half court | 94 | 46 | 82 | 86 | 3 / 7 / 3 |
+| `jayf3lbs3TI` | 4v4 | Overcast, from the side | 20 | 11 | 18 | 18 | 0 / 2 / 1 |
+| `qptoUUXzjpI` | 3v3 | Gym, phone on the floor, two hoops | 14 | 0 | 9 | 10 | 1 / 3 / 2 |
+| `HsvTKb8h4hw` | 4v4 | Dusk, hoop seen from the side | 28 | 0 | 5 | 6 | 0 / 3 / 0 |
+| **All pickup clips** | | | **193** | **70** | **151** | **157** | **4 / 18 / 6** |
+| **Solo clips** (`eval/labels.csv`) | 1 | | 63 | 60 | 60 | 61 | 0 / 0 / 0 |
 
 By kind of shot, all pickup clips together:
 
-| Kind | Shots | Before | After |
-|---|---|---|---|
-| Jumper | 122 | 68 | 96 |
-| Layup | 55 | 1 | 48 |
-| Tip-in | 15 | 0 | 7 |
-| Other | 1 | 1 | 0 |
+| Kind | Shots | Solo rules | First pickup rules | Now |
+|---|---|---|---|---|
+| Jumper | 122 | 68 | 96 | 99 |
+| Layup | 55 | 1 | 48 | 50 |
+| Tip-in | 15 | 0 | 7 | 8 |
+| Other | 1 | 1 | 0 | 0 |
 
-The number to trust is the first group: 13 of 37 before, 37 of 37 after. It is one park on one
-evening, so it is good news and not proof. The solo score is the same in Docker, which runs the model the
-way the server does.
+The number to trust is the first group: 37 of 37, and its 3 false shots are gone. It is one park on one evening,
+so it is good news and not proof. The dusk clip was not used for the rules used now, but its mistakes had been
+looked at before.
+
+Full runs on three more solo clips that had never been used, 156 shots, came out even: 129 fully right with the first
+pickup rules and 130 now, with 3 false shots both times. One at dusk got better (47 to 51 of 56), an overcast one with
+the hoop seen from the side got worse (39 to 36 of 49), and the third stayed at 43 of 51.
 
 ## Why shots were missed
 
@@ -46,24 +51,40 @@ Counted on the 39 shots the old detector missed in `xQlSrT6644E`:
 - **6:** the ball never got above the rim (blocked, or very short).
 - **1:** an airball more than 2 hoop-widths to the side.
 
-The last 7 are still out of reach of these rules.
+The last 7 were out of reach of the first rules. The rules below find 3 of the 6 that never got above the rim.
 
 ## The rules now
 
-All in `vision/rim_shot_detector.py`. Distances are in hoop boxes and times in seconds, so nothing
+All in `vision/rim_shot_detector.py`. Distances are in hoop-widths and times in seconds, so nothing
 depends on the video's size or frame rate.
 
-1. **A shot starts** when a ball that was above the rim line in the last second has come down to the rim,
-   or is already in the net.
-2. **A bounce** above the rim line starts the watch again, for at most 2.5 seconds in all.
-3. **A make** is the ball seen twice under the rim, first inside the width of the hoop box, after a path
-   that crossed the rim line between the two sides of the box.
-4. **A miss** is a ball first seen beside the net, or not seen below the rim at all.
-5. **Behind the rim:** a net slows the ball. A bounced ball that gets from the rim line to the bottom of the
-   net in under 0.22 seconds fell freely behind the rim. In the clips a fall behind the rim took under 0.21
-   seconds and a make that bounced first took 0.25 or more.
-6. **Putbacks:** a new shot can start 0.8 seconds after a miss, and 2 seconds after a make.
-7. **Unsure balls** (under 0.5 confidence) only count in the net. Bits of background get called a ball.
+**What counts as the ball.** The model calls other things a ball too, and in dim light it is not sure of the
+real one. So each box is also checked against what a real ball does:
+
+1. **Size.** A ball is about half as wide as a rim. At the hoop, a box under 0.3 or over 0.85 hoop-widths is
+   not the ball. Neither is one twice as long one way as the other.
+2. **It moves.** A spot with a box in it for much of the last 4 seconds is background.
+3. **It flies on a curve.** Boxes are joined into flights, with gravity known (9.81 m/s², and a rim is 0.457 m
+   wide). A box the model is unsure of counts when it and the ones before it lie on one such curve.
+4. **There can be two.** A ball already under the rim while the shot is still above it is another ball.
+
+**When it is a shot.**
+
+5. A ball that was above the rim line in the last second has come down to the rim, or is already in the net.
+6. Or it came up from below, never got over the rim, and the hoop turned it. That is always a miss.
+7. Or it was last seen falling steeply into the rim, and then nobody saw it again.
+8. A ball that crosses the hoop on one fast, flat curve touched nothing. That is a pass, not a shot.
+9. A new shot can start 0.8 seconds after a miss, and 2 seconds after a make.
+
+**Make or miss.**
+
+10. A make is the ball seen twice under the rim, first inside the width of the hoop box, after a path that
+    crossed the rim line between the two sides of the box.
+11. A miss is a ball first seen beside the net, or not seen below the rim at all.
+12. A bounce above the rim line starts the watch again, for at most 2.5 seconds in all.
+13. **Behind the rim:** a net slows the ball. A bounced ball that gets from the rim line to the bottom of the
+    net in under 0.22 seconds fell freely behind the rim. In the clips a fall behind the rim took under 0.21
+    seconds and a make that bounced first took 0.25 or more.
 
 Seeing better, in `vision/offline_runner.py`:
 
@@ -97,11 +118,13 @@ used to choose between versions, so that number is a little optimistic.
 
 ## What does not work yet
 
-- **Dusk from the side.** 5 of 28. The ball is almost the same colour as the trees behind it.
-- **False shots.** They went from 4 to 18. Most are passes that cross right at the rim. Solo clips have none.
-- **Tip-ins.** 7 of 15.
-- **The main 3v3 clip** went from 84 to 82 with the new model.
-- **Not tested:** 2v2, 5v5, full court and night games. I had no clip from a still camera.
+- **Dusk from the side.** 6 of 28. The ball is almost the same colour as the trees behind it, and rules can't
+  fix a ball the model never sees.
+- **Tip-ins.** 8 of 15.
+- **A miss that goes past the edge of the rim** can look like a make that leaves the net sideways. It is behind both
+  wrong calls in the solo clips, and one in a seventh solo clip that is not part of the score.
+- **Not tested:** 2v2, 5v5, full court and night games. I had no clip from a still camera. The rules used now have
+  not been scored in Docker or on the AWS server, only on the Mac.
 
 ## Speed
 
@@ -118,7 +141,12 @@ looks at the rim. Not timed on the AWS server.
 ## Tried and dropped
 
 - Counting unsure balls as long as they move. It found 2 more shots in the gym and doubled the false
-  shots in the 3v3 clip.
+  shots in the 3v3 clip. They have to move the way a ball flies.
+- A learned shot finder in place of the rules. The best one got more false shots (16 against 6) and fewer shots
+  right on the clips it was compared on.
+- A ball model that sees motion. It changed nothing at dusk and lost 1 to 2 shots in the sunny park.
+- Two more rules: asking for a minimum amount of confidence before a shot starts, and calling a make from one
+  sighting under the rim. Neither changed a score on these clips, so they are not in the code.
 
 ## How it was measured
 
@@ -134,7 +162,7 @@ looks at the rim. Not timed on the AWS server.
   looking at why, so it moved to the second group.
 - The sunny clips were first scored with the rules frozen, at 35 of 37. The final code scores 37 of 37.
   Their shot scores were not used to choose anything after that. How well each new model saw the ball in them was
-  one of several checks.
+  one of several checks. The rules used now were frozen before they were scored on these clips and on the dusk clip.
 
 ```
 python -m eval.score            # solo clips
