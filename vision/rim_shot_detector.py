@@ -105,6 +105,9 @@ RESULT_DISPLAY_S = 4.0
 # The rim line is steadied with the median of this many hoop boxes: a second of video while a shot
 # is arriving, and up to six seconds while the detector is skipping frames.
 HOOP_HISTORY = 30
+# The rim and net are about as tall as wide, but a hoop filmed from the side gets a taller box, with its top
+# edge above the real rim. A box more than this many times taller than wide is cut to a square.
+TALL_HOOP = 1.3
 # Start following a hoop only when the model is this sure of it.
 SURE_HOOP = 0.5
 # A gym has several hoops. A box this many hoop-widths or more from where the followed hoop was last
@@ -511,4 +514,9 @@ class RimShotDetector:
     def _hoop_box(self):
         if not self.hoop_boxes:
             return None
-        return tuple(median(values) for values in zip(*self.hoop_boxes))
+        left, top, right, bottom = (median(values) for values in zip(*self.hoop_boxes))
+        if bottom - top > TALL_HOOP * (right - left):
+            # Keep the square in the middle.
+            middle, half = (top + bottom) / 2, (right - left) / 2
+            top, bottom = middle - half, middle + half
+        return left, top, right, bottom
