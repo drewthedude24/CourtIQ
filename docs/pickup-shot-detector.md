@@ -19,26 +19,27 @@ miss correctly.
 | `xQlSrT6644E` | 3v3 | Daylight, behind half court | 94 | 46 | 82 | 86 | 3 / 7 / 3 |
 | `jayf3lbs3TI` | 4v4 | Overcast, from the side | 20 | 11 | 18 | 18 | 0 / 2 / 1 |
 | `qptoUUXzjpI` | 3v3 | Gym, phone on the floor, two hoops | 14 | 0 | 9 | 10 | 1 / 3 / 2 |
-| `HsvTKb8h4hw` | 4v4 | Dusk, hoop seen from the side | 28 | 0 | 5 | 6 | 0 / 3 / 0 |
-| **All pickup clips** | | | **193** | **70** | **151** | **157** | **4 / 18 / 6** |
+| `HsvTKb8h4hw` | 4v4 | Dusk, hoop seen from the side | 28 | 0 | 5 | 11 | 0 / 3 / 1 |
+| **All pickup clips** | | | **193** | **70** | **151** | **162** | **4 / 18 / 7** |
 | **Solo clips** (`eval/labels.csv`) | 1 | | 63 | 60 | 60 | 61 | 0 / 0 / 0 |
 
 By kind of shot, all pickup clips together:
 
 | Kind | Shots | Solo rules | First pickup rules | Now |
 |---|---|---|---|---|
-| Jumper | 122 | 68 | 96 | 99 |
-| Layup | 55 | 1 | 48 | 50 |
-| Tip-in | 15 | 0 | 7 | 8 |
+| Jumper | 122 | 68 | 96 | 101 |
+| Layup | 55 | 1 | 48 | 52 |
+| Tip-in | 15 | 0 | 7 | 9 |
 | Other | 1 | 1 | 0 | 0 |
 
 The number to trust is the first group: 37 of 37, and its 3 false shots are gone. It is one park on one evening,
-so it is good news and not proof. The dusk clip was not used for the rules used now, but its mistakes had been
-looked at before.
+so it is good news and not proof. The dusk clip got 6 with the ball rules alone, and 11 with the hoop box fix below. That
+fix was built on this clip, so 11 is optimistic.
 
 Full runs on three more solo clips that had never been used, 156 shots, came out even: 129 fully right with the first
-pickup rules and 130 now, with 3 false shots both times. One at dusk got better (47 to 51 of 56), an overcast one with
-the hoop seen from the side got worse (39 to 36 of 49), and the third stayed at 43 of 51.
+pickup rules and 130 now, with 3 false shots both times. One at dusk got a little better (47 to 49 of 56), an overcast
+one with the hoop seen from the side got a little worse (39 to 38 of 49), and the third stayed at 43 of 51. The first
+two have tall hoop boxes, and the fix made no difference on them together: 87 of 105 with it and without it.
 
 ## Why shots were missed
 
@@ -93,6 +94,9 @@ Seeing better, in `vision/offline_runner.py`:
 - Until it finds a hoop it looks at 960 pixels instead of 640. At 640 the hoop in the dusk clip was
   seen in 0 of 59 frames, at 960 in 50.
 - It stays on one hoop. In the gym it used to drift to the second hoop when a player blocked the first.
+- A hoop filmed from the side gets a box that is too tall, 1.6 times its width in the dusk clip, and that puts the rim
+  line and the crop in the wrong place. A box over 1.3 times taller than wide is cut to the square in its middle. This is
+  in `vision/rim_shot_detector.py`. No other scored clip has a box that tall, except 0.2% of the frames of `s1.mov`.
 
 With the old model, moving each threshold up and down changed the 3v3 clip by at most 2 shots and the solo
 clips by at most 1 (replayed on saved detections).
@@ -118,9 +122,9 @@ used to choose between versions, so that number is a little optimistic.
 
 ## What does not work yet
 
-- **Dusk from the side.** 6 of 28. The ball is almost the same colour as the trees behind it, and rules can't
+- **Dusk from the side.** 11 of 28. The ball is almost the same colour as the trees behind it, and rules can't
   fix a ball the model never sees.
-- **Tip-ins.** 8 of 15.
+- **Tip-ins.** 9 of 15.
 - **A miss that goes past the edge of the rim** can look like a make that leaves the net sideways. It is behind both
   wrong calls in the solo clips, and one in a seventh solo clip that is not part of the score.
 - **Not tested:** 2v2, 5v5, full court and night games. I had no clip from a still camera. The rules used now have

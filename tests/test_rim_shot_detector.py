@@ -478,3 +478,16 @@ def test_second_ball_already_under_the_rim_does_not_start_a_shot():
     ]
 
     assert not any(result["status"] == "TRACKING" for result in results)
+
+
+def test_hoop_seen_from_the_side_gets_a_square_box():
+    # The model's box is 60 px wide and 100 px tall. The rim and net are the square in its middle.
+    side_hoop = {"class_id": 1, "confidence": 0.9, "bbox": (300, 380, 360, 480)}
+
+    assert RimShotDetector().update([side_hoop], 0.0)["hoop_bbox"] == list(HOOP_BOX)
+
+
+def test_hoop_box_only_a_bit_taller_than_wide_is_left_alone():
+    front_hoop = {"class_id": 1, "confidence": 0.9, "bbox": (300, 395, 360, 467)}
+
+    assert RimShotDetector().update([front_hoop], 0.0)["hoop_bbox"] == [300, 395, 360, 467]
