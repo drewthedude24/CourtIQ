@@ -9,7 +9,4 @@ video/
 output*/
 outputs/
 runs*/
-experiments/
-data/
 *.db
-vision/old/

@@ -12,7 +12,7 @@ shooter at 30 fps.
 ## What was tested
 
 For each shot, two pose models looked at the 2.5 seconds before the ball reached the rim:
-YOLO pose (`yolo26n-pose.pt`, already in the repo) and MediaPipe (Google's model, which also
+YOLO pose (`yolo26n-pose.pt`) and MediaPipe (Google's model, which also
 guesses 3D positions). Each form number was then worked out up to three ways:
 
 - **flat**: the angle as drawn in the picture.

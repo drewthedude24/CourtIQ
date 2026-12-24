@@ -129,3 +129,10 @@ ball's bottom edge lands exactly on the rim line. The Docker run found it.
 | s4.mov | 10 | 2 | 2 | 8 | 0 |
 | s5.mov | 10 | 6 | 6 | 4 | 0 |
 | Total | 63 | 21 | 18 | 42 | 1 |
+
+## Training pictures
+
+The ball and hoop model (`models/basketball_yolo.pt`) was trained on 1,347 labeled pictures from
+[Basketball Detection](https://universe.roboflow.com/basketball-qus2n/basketball-detection) (version 1) by a
+Roboflow user, shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The pictures are not in
+this repo. How the rim model (`models/rim_yolo.pt`) was trained further is in `docs/pickup-shot-detector.md`.
