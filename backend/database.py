@@ -1,15 +1,12 @@
-import os
 from pathlib import Path
 
 import psycopg
 from psycopg.rows import dict_row
 
+from .config import DATABASE_URL
+
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "db" / "schema.sql"
-# The default matches docker-compose.yml, so local runs need no setup.
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://courtiq:courtiq@localhost:5432/courtiq"
-)
 
 
 # The form numbers measured on each shot (vision/form/shot_form.py). Each is a column of `shots`.

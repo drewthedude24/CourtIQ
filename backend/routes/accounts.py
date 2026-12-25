@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from . import database
+from .. import database
 
 
 COOKIE_NAME = "courtiq_login"
@@ -40,6 +40,10 @@ def current_user(courtiq_login: Annotated[str | None, Cookie()] = None):
     if user is None:
         raise HTTPException(status_code=401, detail="Log in first.")
     return user
+
+
+# Add `user: User` to a route and it answers 401 unless the browser is logged in.
+User = Annotated[dict, Depends(current_user)]
 
 
 def start_login(request, response, user_id):
@@ -73,5 +77,5 @@ def log_out(response: Response, courtiq_login: Annotated[str | None, Cookie()] =
 
 
 @router.get("/api/me")
-def me(user: Annotated[dict, Depends(current_user)]):
+def me(user: User):
     return {"email": user["email"]}

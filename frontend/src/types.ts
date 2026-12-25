@@ -1,4 +1,4 @@
-// The shapes the API sends back. They match backend/app.py and backend/database.py.
+// The shapes the API sends back. They match backend/routes/ and backend/database.py.
 
 export type SessionStatus = "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
 
@@ -40,7 +40,7 @@ export type FormSummary = FormNumbers & {
   flight_time_s_spread: number | null;
 };
 
-// How far a running job is (backend/app.py: progress). "detect" counts video frames and
+// How far a running job is (backend/jobs.py: progress). "detect" counts video frames and
 // "form" counts shots. The form pass runs next to the detector, so "form" fills quickly.
 // "who_shot" counts the frames looked at to name the shooters of a pickup game.
 export type Progress = {

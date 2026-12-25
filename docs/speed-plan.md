@@ -25,7 +25,7 @@ finds or what the form numbers say.
 
 - Clip: `longvid.mov` (47 s, 1431 frames, 6 shots, portrait 720x1280, HEVC 10-bit).
 - Path: the same function the API runs for an upload (`run_processing_job` in
-  `backend/app.py`), so the H.264 step is included.
+  `backend/jobs.py`), so the H.264 step is included.
 - Machine: Docker on an Apple M5 Pro laptop, container pinned to 2 CPUs and 4 GB
   (`--cpuset-cpus 0,1 --memory 4g`). Pinning matters: with a plain `--cpus 2` limit the
   code still sees all 15 laptop CPUs and starts too many threads.

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     error_message     text
 );
 
--- People with an account. An account is just an email, with no password (backend/accounts.py).
+-- People with an account. An account is just an email, with no password (backend/routes/accounts.py).
 CREATE TABLE IF NOT EXISTS users (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     email      text NOT NULL UNIQUE,

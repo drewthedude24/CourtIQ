@@ -86,10 +86,8 @@ def main():
     if "--replay" in sys.argv:
         run_detector = replay
     else:
-        # Imported here so the tests can use match_shots without a database or models.
-        from backend.app import load_vision_processor
-
-        process_video = load_vision_processor()
+        # Imported here so the tests can use match_shots without loading the models.
+        from vision.process_video import process_video
 
         def run_detector(clip):
             print(f"Running the detector on {clip}...")

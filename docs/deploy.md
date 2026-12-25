@@ -233,7 +233,7 @@ The deploy job fails if the server is stopped (section 7). The tests still run.
 
 ## 9. Accounts
 
-People log in with just an email, no password (`backend/accounts.py`). A new email makes a new
+People log in with just an email, no password (`backend/routes/accounts.py`). A new email makes a new
 account, so anyone who knows an email can log in as that person. Nothing new to set up on
 AWS: there is no secret key, because a login is a random token whose hash is a row in the
 `login_sessions` table in RDS. The tables are added by `db/schema.sql` at startup, like the rest.

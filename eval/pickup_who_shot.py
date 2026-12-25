@@ -114,10 +114,10 @@ def video_fps():
 def end_to_end():
     """Find the shots, then who took them, the way the website will. Print the score."""
     if "--replay" not in sys.argv:
-        from backend.app import load_vision_processor
+        from vision.process_video import process_video
 
         start = time.perf_counter()
-        events = load_vision_processor()(str(VIDEO_PATH), str(SHOTS_DIR))
+        events = process_video(str(VIDEO_PATH), str(SHOTS_DIR))
         shots_done = time.perf_counter()
         shooters_in_video(VIDEO_PATH, video_fps(), [event["timestamp_s"] for event in events], SHOTS_DIR)
         print(f"\nFinding the shots took {shots_done - start:.0f} s, "

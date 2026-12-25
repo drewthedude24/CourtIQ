@@ -1,5 +1,5 @@
 // Live mode: the camera records and the video goes to the server in pieces while it records
-// (backend/app.py: the /api/live routes). The page for it is studio/Live.tsx.
+// (backend/routes/live.py). The page for it is studio/Live.tsx.
 
 // The first of these the browser can record is used. iPhones only record MP4.
 const TYPES = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp8", "video/webm"];
