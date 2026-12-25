@@ -144,6 +144,9 @@ def fit_flight(sightings, t0):
 
 
 class RimShotDetector:
+    """Decides when a shot was taken and whether it went in. Give it each frame's detections, in order.
+    Make a new one for each video."""
+
     def __init__(self):
         self.hoop_boxes = deque(maxlen=HOOP_HISTORY)
         self.hoop_seen_s = None   # when the followed hoop was last seen
@@ -166,7 +169,7 @@ class RimShotDetector:
         self.result = None
         self.every_frame_wanted = False
 
-    def update(self, detections, timestamp_s):
+    def update(self, detections: list[dict], timestamp_s: float) -> dict:
         """Take one frame's YOLO detections. Returns the shot status for that frame."""
         self._update_hoop(detections, timestamp_s)
         hoop = self._hoop_box()
@@ -207,7 +210,7 @@ class RimShotDetector:
             "scoring_window": hoop and [round(hoop[0], 2), round(hoop[2], 2)],
         }
 
-    def finish(self):
+    def finish(self) -> dict | None:
         """Call when the video ends. A shot still being watched is decided on what was seen."""
         if not self.watching:
             return None
@@ -354,6 +357,7 @@ class RimShotDetector:
         return self.last_above is not None and timestamp_s - self.last_above[0] <= FALL_TIME_S
 
     def _cooled_down(self, timestamp_s):
+        """Whether the latest shot was called long enough ago for a new one to start."""
         return self.decided_s is None or timestamp_s - self.decided_s >= COOLDOWN_S[self.result]
 
     def _came_down(self, y, flight, timestamp_s):
@@ -466,7 +470,7 @@ class RimShotDetector:
 
     # ----- The hoop -----
 
-    def get_focus_region(self, frame_shape):
+    def get_focus_region(self, frame_shape: tuple[int, ...]) -> tuple[int, int, int, int] | None:
         """A box around the rim for YOLO to look at in more detail. None until a hoop is seen."""
         hoop = self._hoop_box()
         if hoop is None:
@@ -483,6 +487,7 @@ class RimShotDetector:
         )
 
     def _update_hoop(self, detections, timestamp_s):
+        """Follow the hoop. With two in view, stay on the one already being followed."""
         if self.hoop_boxes and not self.watching and timestamp_s - self.hoop_seen_s > HOOP_LOST_S:
             self.hoop_boxes.clear()
         hoops = [detection for detection in detections if detection["class_id"] == 1]
@@ -508,10 +513,12 @@ class RimShotDetector:
         self.hoop_boxes.append(chosen)
         self.hoop_seen_s = timestamp_s
 
-    def has_hoop(self):
+    def has_hoop(self) -> bool:
         return bool(self.hoop_boxes)
 
     def _hoop_box(self):
+        """Where the hoop is: the middle value of its last boxes, so one bad box can't move it.
+        None before one is seen."""
         if not self.hoop_boxes:
             return None
         left, top, right, bottom = (median(values) for values in zip(*self.hoop_boxes))

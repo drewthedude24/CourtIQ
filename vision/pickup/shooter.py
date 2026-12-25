@@ -13,7 +13,9 @@ TOUCHES, TOUCH_S = 2, 0.17
 SAME_PERSON = 0.4
 
 
-def wrists_by_frame(wrist_frames, wrists, frames, boxes, tracks):
+def wrists_by_frame(
+    wrist_frames: np.ndarray, wrists: np.ndarray, frames: np.ndarray, boxes: np.ndarray, tracks: np.ndarray
+) -> dict[int, list[tuple]]:
     """{frame: [(x, y, row of the person's box)]}. Wrists of people without a track are left out.
 
     wrists: one row each of x, y and the pose model's box around that person.
@@ -30,7 +32,7 @@ def wrists_by_frame(wrist_frames, wrists, frames, boxes, tracks):
     return found
 
 
-def shooter_boxes(path, wrists, tracks, fps):
+def shooter_boxes(path: list[tuple], wrists: dict[int, list[tuple]], tracks: np.ndarray, fps: float) -> list[int]:
     """The rows of the shooter's boxes while they had the ball, oldest first. Empty for "not sure"."""
     touches = []  # (frame, row of the toucher's box), oldest first
     for frame, x, y, width in path:

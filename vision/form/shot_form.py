@@ -99,6 +99,7 @@ def height_of(frame, joint):
 
 
 def leg_length(frame):
+    """Hip to ankle in the picture, in pixels. It shortens as the knees bend."""
     def one_side(side):
         found = joints(frame, [f"{side}_hip", f"{side}_ankle"])
         return found and math.dist(*found)
@@ -149,7 +150,7 @@ def extreme(points, start_s, end_s, pick):
     return t, value
 
 
-def ball_and_hoop(detections):
+def ball_and_hoop(detections: list[dict]) -> dict:
     """One frame's YOLO detections as the "balls" and "hoop" parts of a frame."""
     balls = [d for d in detections if d["class_id"] == 0]
     hoops = [d for d in detections if d["class_id"] == 1]
@@ -172,7 +173,7 @@ def nearest_hand(frame, ball):
     return min(reaches, default=(None, None))
 
 
-def ball_in_hand(frame):
+def ball_in_hand(frame: dict) -> bool:
     """False only when a ball and a wrist are both seen and no ball is within reach of a hand.
     When either is hidden nobody can tell, and the ball counts as still held."""
     reaches = [nearest_hand(frame, ball)[0] for ball in frame["balls"]]
@@ -224,7 +225,7 @@ def find_release(frames, later, ball):
     return None, None
 
 
-def measure(frames, shot_time_s):
+def measure(frames: list[dict], shot_time_s: float) -> dict:
     """The form numbers for one shot. A number that could not be measured is None.
     Also gives the release time, the deepest-bend time and the shooting arm, and in "seen_at"
     the time of the frame each measured number was read on, for drawing it.

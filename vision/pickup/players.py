@@ -11,7 +11,10 @@ import numpy as np
 from vision.pickup.tracks import rows_by_frame
 
 
-def name_boxes(frames, tracks, pieces, look_rows, looks, known):
+def name_boxes(
+    frames: np.ndarray, tracks: np.ndarray, pieces: np.ndarray,
+    look_rows: np.ndarray, looks: np.ndarray, known: dict,
+) -> np.ndarray:
     """The player's name for every box, or None.
 
     look_rows: which box each look was taken of, in order.
@@ -46,6 +49,6 @@ def name_boxes(frames, tracks, pieces, look_rows, looks, known):
     return players[numbers]
 
 
-def unit(vectors):
+def unit(vectors: np.ndarray) -> np.ndarray:
     """Scale every row to length 1, so multiplying two rows says how alike they are (1 = same)."""
     return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9)

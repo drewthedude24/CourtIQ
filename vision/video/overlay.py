@@ -16,7 +16,10 @@ COURT, ASPHALT, PAINT, MUTED = (19, 49, 85), (34, 39, 44), (242, 240, 234), (184
 BALL, MAKE, MISS = (248, 132, 45), (83, 222, 115), (255, 103, 101)
 
 
-def draw(frame, ball, trail, shot_result, makes, misses, scale):
+def draw(
+    frame: np.ndarray, ball: tuple | None, trail: list[tuple], shot_result: dict,
+    makes: int, misses: int, scale: float,
+) -> None:
     """Draw on `frame`. `ball` is (x, y, width) or None, and `trail` is where the ball was on
     the frames before, oldest first (both from ball_path.py). `scale` turns the detector's
     coordinates into this frame's pixels."""

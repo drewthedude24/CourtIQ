@@ -3,6 +3,7 @@ import json
 import os
 import time
 from collections import deque
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,8 +48,14 @@ yolo_detector = YoloDetector(
 )
 
 
-def process_video(input_path, output_folder, on_progress=lambda stage, done, total: None,
-                  fps=None, still_recording=None, on_shot=lambda event: None):
+def process_video(
+    input_path: str,
+    output_folder: str | Path,
+    on_progress: Callable[[str, int, int | None], None] = lambda stage, done, total: None,
+    fps: float | None = None,
+    still_recording: Callable[[], bool] | None = None,
+    on_shot: Callable[[dict], None] = lambda event: None,
+) -> list[dict]:
     """Find the shots in a video. on_progress(stage, done, total) is called as the work moves
     along: stage "detect" counts video frames, then stage "form" counts shots. The form pass
     runs next to the detector, so by then most shots are already measured.

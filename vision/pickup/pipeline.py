@@ -8,6 +8,8 @@
   shooter.py     the last player with a wrist on the ball
 """
 from collections import Counter
+from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import numpy as np
 
@@ -18,7 +20,13 @@ from vision.pickup.shooter import shooter_boxes, wrists_by_frame
 from vision.pickup.tracks import cut_at_overlaps, link
 
 
-def shooters_in_video(video_path, fps, shot_times, output_directory, on_progress=lambda done, total: None):
+def shooters_in_video(
+    video_path: str | Path,
+    fps: float,
+    shot_times: list[float],
+    output_directory: Path,
+    on_progress: Callable[[int, int], None] = lambda done, total: None,
+) -> list[int | None]:
     """Who took every shot in a video. This is the slow call.
 
     Returns one number per shot: 1 is the person with the most shots, 2 the next, None is "not sure".
@@ -37,7 +45,9 @@ def shooters_in_video(video_path, fps, shot_times, output_directory, on_progress
     return shooters
 
 
-def shooters_in_found(found, shot_times, cuts=()):
+def shooters_in_found(
+    found: dict, shot_times: list[float], cuts: Sequence[int] = ()
+) -> tuple[list[int | None], dict[int, np.ndarray]]:
     """The shooter's number for every shot, and {number: rows of their boxes}, from what detect.py saved.
 
     cuts: frames where the video jumps because it was edited, in order. The app doesn't know them.
@@ -69,7 +79,7 @@ def follow_people(found, cuts):
     return tracks, cut_at_overlaps(frames, boxes, tracks)
 
 
-def name_people(found, known, cuts):
+def name_people(found: dict, known: dict[str, list[int]], cuts: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
     """The track number and the player's name of every person box, when some boxes are already known.
 
     known: {player name: rows of person boxes that show them}.
@@ -78,7 +88,9 @@ def name_people(found, known, cuts):
     return tracks, name_boxes(found["person_frame"], tracks, pieces, found["look_person"], found["look"], known)
 
 
-def find_shooter_boxes(found, tracks, shot_times, cuts):
+def find_shooter_boxes(
+    found: dict, tracks: np.ndarray, shot_times: list[float], cuts: Sequence[int]
+) -> list[list[int]]:
     """For every shot, the rows of the shooter's boxes while they had the ball. Empty for "not sure"."""
     fps = float(found["fps"])
     rim = rim_spot(found["rim"])
@@ -94,6 +106,6 @@ def find_shooter_boxes(found, tracks, shot_times, cuts):
     return shooters
 
 
-def name_shooters(names, boxes):
+def name_shooters(names: np.ndarray, boxes: list[list[int]]) -> list:
     """The name most of each shooter's boxes have, or None for "not sure". names: one per person box."""
     return [Counter(names[rows]).most_common(1)[0][0] if rows else None for rows in boxes]

@@ -1,8 +1,9 @@
 """Write the annotated video as H.264, the codec every browser can play."""
 import subprocess
+from pathlib import Path
 
 
-def start_video_writer(path, fps, width, height):
+def start_video_writer(path: Path, fps: float, width: int, height: int) -> subprocess.Popen:
     """Start ffmpeg and return it. Each frame written to its stdin becomes a frame of the video.
 
     H.264 is the codec every browser can play, and OpenCV on Linux can't write it. ffmpeg

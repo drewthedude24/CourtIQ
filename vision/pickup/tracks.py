@@ -3,6 +3,7 @@
 A track is one person's boxes from frame to frame. Trackers mix people up when they cross, so a
 track is cut into pieces wherever its box overlaps someone else's. Each piece is one person.
 """
+from collections.abc import Sequence
 from types import SimpleNamespace
 
 import numpy as np
@@ -20,7 +21,7 @@ TRACKER = SimpleNamespace(
 )
 
 
-def link(frames, boxes, confidence, cuts):
+def link(frames: np.ndarray, boxes: np.ndarray, confidence: np.ndarray, cuts: Sequence[int]) -> np.ndarray:
     """The track number of every box, or -1. `frames` must be in order.
 
     cuts: frames where the video jumps because it was edited. Every track ends there.
@@ -40,7 +41,7 @@ def link(frames, boxes, confidence, cuts):
     return tracks
 
 
-def cut_at_overlaps(frames, boxes, tracks):
+def cut_at_overlaps(frames: np.ndarray, boxes: np.ndarray, tracks: np.ndarray) -> np.ndarray:
     """The piece number of every box, or -1 if it has no track or overlaps someone."""
     alone = tracks >= 0
     for rows in rows_by_frame(frames, np.flatnonzero(alone)).values():
@@ -57,7 +58,7 @@ def cut_at_overlaps(frames, boxes, tracks):
     return pieces
 
 
-def rows_by_frame(frames, rows):
+def rows_by_frame(frames: np.ndarray, rows: np.ndarray) -> dict[int, np.ndarray]:
     """{frame: array of the given rows that are on it}. The rows must be in frame order."""
     if len(rows) == 0:
         return {}
@@ -65,7 +66,7 @@ def rows_by_frame(frames, rows):
     return {int(frames[group[0]]): group for group in np.split(rows, starts)}
 
 
-def overlap(a, b):
+def overlap(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """How much every box in `a` overlaps every box in `b`: shared area / total area (IoU)."""
     left_top = np.maximum(a[:, None, :2], b[None, :, :2])
     right_bottom = np.minimum(a[:, None, 2:], b[None, :, 2:])

@@ -31,7 +31,7 @@ def run_who_shot_again(session_id: str, background_tasks: BackgroundTasks, user:
     return public_session(session)
 
 
-def find_player(session, player_id):
+def find_player(session: dict | None, player_id: int) -> dict:
     """The player with this id, or a 404 when there is no such session or it has no such player."""
     for player in session["players"] if session else []:
         if player["id"] == player_id:
@@ -39,8 +39,9 @@ def find_player(session, player_id):
     raise HTTPException(status_code=404, detail="Player not found")
 
 
-def refuse_while_who_shot_runs(session):
-    # The job replaces every player and shooter when it is done, so a change made now would be lost.
+def refuse_while_who_shot_runs(session: dict) -> None:
+    """Answer 409 while the who-shot job runs. It replaces every player and shooter when it is done,
+    so a change made now would be lost."""
     if session["who_shot_status"] in ("QUEUED", "PROCESSING"):
         raise HTTPException(status_code=409, detail="Still working out who took each shot.")
 

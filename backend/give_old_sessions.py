@@ -15,7 +15,7 @@ from . import config, database
 from .files import session_folder
 
 
-def give_old_sessions(email):
+def give_old_sessions(email: str) -> int:
     """Returns how many sessions were handed over."""
     user = database.get_user_by_email(email.strip().lower())
     if user is None:

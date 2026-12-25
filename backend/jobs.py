@@ -1,6 +1,7 @@
 """The jobs that run the models on a video, and how far each one is."""
 import time
 import traceback
+from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
 
@@ -26,15 +27,18 @@ progress = {}
 live = {}
 
 
-def load_vision_processor():
+def load_vision_processor() -> Callable:
     """The detector. Loaded on first use, because loading the models is slow."""
     from vision.process_video import process_video
 
     return process_video
 
 
-def run_processing_job(session_id, input_path, output_directory, **live_options):
-    # live_options is empty for an upload. A live session passes fps, still_recording and on_shot.
+def run_processing_job(session_id: str, input_path: Path, output_directory: Path, **live_options) -> None:
+    """Find the shots in a session's video and save them. In a pickup game, then find out who took them.
+
+    live_options is empty for an upload. A live session passes fps, still_recording and on_shot.
+    """
     def report(stage, done, total):
         progress[session_id] = {"stage": stage, "done": done, "total": total}
 
@@ -59,7 +63,7 @@ def run_processing_job(session_id, input_path, output_directory, **live_options)
         run_who_shot_job(session_id, input_path, output_directory, [event["timestamp_s"] for event in events])
 
 
-def run_who_shot_job(session_id, input_path, output_directory, shot_times):
+def run_who_shot_job(session_id: str, input_path: Path, output_directory: Path, shot_times: list[float]) -> None:
     """Find out who took every shot of a pickup game. If it fails, the shots and the video stay."""
     def report(done, total):
         progress[session_id] = {"stage": "who_shot", "done": done, "total": total}
@@ -84,7 +88,7 @@ def run_who_shot_job(session_id, input_path, output_directory, shot_times):
         progress.pop(session_id, None)
 
 
-def still_recording(session_id):
+def still_recording(session_id: str) -> bool:
     """True while more pieces of this live session can come: it was not stopped, and the phone
     sent a piece in the last LIVE_SILENCE_S seconds. The detector asks this while it reads."""
     state = live.get(session_id)
@@ -95,7 +99,8 @@ def still_recording(session_id):
     )
 
 
-def run_live_job(session_id, input_path, output_directory):
+def run_live_job(session_id: str, input_path: Path, output_directory: Path) -> None:
+    """Like run_processing_job, for a video that is still being recorded. Saves each shot as it is found."""
     def on_shot(event):
         # makes + misses counts the shots decided so far, this one included, so it is the same
         # 1, 2, 3 number that mark_completed and the form pictures give this shot.

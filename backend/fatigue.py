@@ -65,7 +65,7 @@ def early_and_late(sessions):
     return {**halves, "clear": abs(early - late) > 2 * luck}
 
 
-def fatigue_report(rows):
+def fatigue_report(rows: list[dict]) -> dict:
     """rows: one per shot (database.get_jump_shots), oldest session first, in shot order."""
     by_session = {}
     for row in rows:

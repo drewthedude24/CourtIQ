@@ -26,7 +26,9 @@ TRAIL_S, FLIGHT_TRAIL_S = 0.67, 2.5
 
 
 class BallPath:
-    def __init__(self, fps):
+    """Follows the ball through a video for drawing. Make a new one for each video."""
+
+    def __init__(self, fps: float):
         self.fps = fps
         # The detections chosen as the ball: (frame, x, y, width, joined to the one before).
         self.seen = deque(maxlen=4 * LAG)
@@ -34,7 +36,7 @@ class BallPath:
         self.trail_start = 0
         self.last_spots = deque(maxlen=LOOKS)  # where the detector saw balls on its last looks
 
-    def add(self, frame_index, detections):
+    def add(self, frame_index: int, detections: list[dict]) -> None:
         """Take the detections of a frame the detector looked at and pick the ball."""
         balls = [d for d in detections if d["class_id"] == 0]
         # A ball in a spot where one keeps being seen is lying still: a spare ball on the floor,
@@ -69,7 +71,7 @@ class BallPath:
             width = math.sqrt((right - left) * (bottom - top))
             self.seen.append((frame_index, *chosen["center"], width, joined))
 
-    def ball(self, frame_index):
+    def ball(self, frame_index: int) -> tuple[float, float, float] | None:
         """(x, y, width) of the ball on a frame at least LAG frames back, or None."""
         seen = list(self.seen)
         for n, (a, b) in enumerate(zip(seen, seen[1:] + [None])):
@@ -89,7 +91,9 @@ class BallPath:
                 return x, y, a[3] + (b[3] - a[3]) * t
         return None
 
-    def trail(self, frame_index, ball, in_flight):
+    def trail(
+        self, frame_index: int, ball: tuple[float, float, float] | None, in_flight: bool
+    ) -> list[tuple[float, float]]:
         """The ball's positions before this frame, oldest first. Call once a frame, in order."""
         if in_flight:
             self.trail_start = max(self.trail_start, frame_index - FLIGHT_TRAIL_S * self.fps)

@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -35,18 +36,18 @@ FORM_AGGREGATES = """
 """
 
 
-def connect():
-    # Leaving a `with connect()` block commits, or rolls back on an error.
+def connect() -> psycopg.Connection:
+    """A connection to the database. Leaving a `with connect()` block commits, or rolls back on an error."""
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 
-def initialize_database():
+def initialize_database() -> None:
     with connect() as connection:
         connection.execute(SCHEMA_PATH.read_text())
 
 
-def get_or_create_user(email):
-    # The id of the account with this email, made first if it's a new email.
+def get_or_create_user(email: str) -> int:
+    """The id of the account with this email, made first if it's a new email."""
     with connect() as connection:
         connection.execute(
             "INSERT INTO users (email) VALUES (%s) ON CONFLICT (email) DO NOTHING", (email,)
@@ -54,12 +55,13 @@ def get_or_create_user(email):
         return connection.execute("SELECT id FROM users WHERE email = %s", (email,)).fetchone()["id"]
 
 
-def get_user_by_email(email):
+def get_user_by_email(email: str) -> dict | None:
     with connect() as connection:
         return connection.execute("SELECT id, email FROM users WHERE email = %s", (email,)).fetchone()
 
 
-def create_login(user_id, token_hash, days):
+def create_login(user_id: int, token_hash: str, days: int) -> None:
+    """Remember a login for this many days. Only the hash of its token is saved."""
     with connect() as connection:
         connection.execute(
             """
@@ -70,9 +72,9 @@ def create_login(user_id, token_hash, days):
         )
 
 
-def get_login_user(token_hash):
-    # The user a browser's login belongs to, or None if it was never made, has expired,
-    # or was logged out.
+def get_login_user(token_hash: str) -> dict | None:
+    """The user a browser's login belongs to, or None if it was never made, has expired,
+    or was logged out."""
     with connect() as connection:
         return connection.execute(
             """
@@ -85,12 +87,14 @@ def get_login_user(token_hash):
         ).fetchone()
 
 
-def delete_login(token_hash):
+def delete_login(token_hash: str) -> None:
     with connect() as connection:
         connection.execute("DELETE FROM login_sessions WHERE token_hash = %s", (token_hash,))
 
 
-def create_session(session_id, user_id, original_filename, input_path, pickup=False):
+def create_session(
+    session_id: str, user_id: int, original_filename: str, input_path: str | Path, pickup: bool = False
+) -> None:
     with connect() as connection:
         connection.execute(
             """
@@ -101,7 +105,7 @@ def create_session(session_id, user_id, original_filename, input_path, pickup=Fa
         )
 
 
-def mark_processing(session_id):
+def mark_processing(session_id: str) -> None:
     with connect() as connection:
         connection.execute(
             "UPDATE sessions SET status = 'PROCESSING', error_message = NULL WHERE id = %s",
@@ -109,8 +113,9 @@ def mark_processing(session_id):
         )
 
 
-def mark_completed(session_id, output_path, events):
-    # A pickup game with shots goes straight on to who-shot. True when this is one.
+def mark_completed(session_id: str, output_path: str | Path, events: list[dict]) -> bool:
+    """Save the shots and mark the session done. A pickup game with shots goes straight on to who-shot:
+    True when this is one."""
     with connect() as connection:
         connection.execute("DELETE FROM shots WHERE session_id = %s", (session_id,))
         with connection.cursor() as cursor:
@@ -149,11 +154,11 @@ def mark_completed(session_id, output_path, events):
     return session is not None and session["who_shot_status"] == "QUEUED"
 
 
-def save_shot(session_id, shot_number, event):
-    # A live session saves each shot as soon as the detector decides it, so the page shows it
-    # while the session goes on. The detector reports a shot twice: first without form numbers,
-    # then the same shot with them, so the second time only the form numbers are filled in.
-    # mark_completed still rewrites every shot at the end.
+def save_shot(session_id: str, shot_number: int, event: dict) -> None:
+    """A live session saves each shot as soon as the detector decides it, so the page shows it
+    while the session goes on. The detector reports a shot twice: first without form numbers,
+    then the same shot with them, so the second time only the form numbers are filled in.
+    mark_completed still rewrites every shot at the end."""
     with connect() as connection:
         connection.execute(
             """
@@ -176,7 +181,7 @@ def save_shot(session_id, shot_number, event):
         )
 
 
-def mark_failed(session_id, error_message):
+def mark_failed(session_id: str, error_message: str) -> None:
     with connect() as connection:
         connection.execute(
             """
@@ -188,8 +193,8 @@ def mark_failed(session_id, error_message):
         )
 
 
-def retry_who_shot(session_id):
-    # Queue a who-shot job that failed. False when it did not fail, or was queued again already.
+def retry_who_shot(session_id: str) -> bool:
+    """Queue a who-shot job that failed. False when it did not fail, or was queued again already."""
     with connect() as connection:
         queued = connection.execute(
             """
@@ -203,8 +208,8 @@ def retry_who_shot(session_id):
     return queued is not None
 
 
-def fail_interrupted_who_shots():
-    # Called when the app starts. A who-shot job runs inside the app, so none can be running yet.
+def fail_interrupted_who_shots() -> None:
+    """Called when the app starts. A who-shot job runs inside the app, so none can be running yet."""
     with connect() as connection:
         connection.execute(
             """
@@ -216,7 +221,7 @@ def fail_interrupted_who_shots():
         )
 
 
-def set_who_shot_status(session_id, status, error_message=None):
+def set_who_shot_status(session_id: str, status: str, error_message: str | None = None) -> None:
     with connect() as connection:
         connection.execute(
             "UPDATE sessions SET who_shot_status = %s, error_message = %s WHERE id = %s",
@@ -224,8 +229,8 @@ def set_who_shot_status(session_id, status, error_message=None):
         )
 
 
-def save_shooters(session_id, shooters):
-    # shooters: one player number per shot, in shot order. None means not sure.
+def save_shooters(session_id: str, shooters: list[int | None]) -> None:
+    """Save who took each shot. shooters: one player number per shot, in shot order. None means not sure."""
     with connect() as connection:
         # Clears who took each shot too (ON DELETE SET NULL).
         connection.execute("DELETE FROM players WHERE session_id = %s", (session_id,))
@@ -248,8 +253,9 @@ def save_shooters(session_id, shooters):
         )
 
 
-def name_player(session_id, player_id, name):
-    # Two players with the same name are one person who was found twice, so their shots are put together.
+def name_player(session_id: str, player_id: int, name: str) -> None:
+    """Name a player. Two players with the same name are one person who was found twice,
+    so their shots are put together."""
     with connect() as connection:
         # Two names saved at the same moment take turns, so the second one sees the first.
         connection.execute("SELECT FROM sessions WHERE id = %s FOR UPDATE", (session_id,))
@@ -264,7 +270,7 @@ def name_player(session_id, player_id, name):
             connection.execute("DELETE FROM players WHERE id = %s", (player_id,))
 
 
-def set_shooter(session_id, shot_number, player_id):
+def set_shooter(session_id: str, shot_number: int, player_id: int | None) -> None:
     with connect() as connection:
         connection.execute(
             "UPDATE shots SET player_id = %s WHERE session_id = %s AND shot_number = %s",
@@ -272,9 +278,9 @@ def set_shooter(session_id, shot_number, player_id):
         )
 
 
-def delete_session(session_id, user_id):
-    # Its shots and players go too: their foreign keys have ON DELETE CASCADE (db/schema.sql).
-    # Returns False when this user has no such session.
+def delete_session(session_id: str, user_id: int) -> bool:
+    """Delete a session. Its shots and players go too: their foreign keys have ON DELETE CASCADE (db/schema.sql).
+    Returns False when this user has no such session."""
     with connect() as connection:
         deleted = connection.execute(
             "DELETE FROM sessions WHERE id = %s AND user_id = %s RETURNING id",
@@ -284,8 +290,9 @@ def delete_session(session_id, user_id):
     return deleted is not None
 
 
-def get_session(session_id, user_id):
-    # None when this user has no such session, even if someone else does.
+def get_session(session_id: str, user_id: int) -> dict | None:
+    """A session with its shots, players and form averages. None when this user has no such session,
+    even if someone else does."""
     with connect() as connection:
         session = connection.execute(
             """
@@ -352,8 +359,8 @@ def get_session(session_id, user_id):
     return session
 
 
-def list_sessions(user_id, month=None):
-    # `month` is the first day of a month (a date), or None for every session.
+def list_sessions(user_id: int, month: date | None = None) -> list[dict]:
+    """A user's sessions, newest first. `month` is the first day of a month (a date), or None for every session."""
     # Counting shots.result, not shots.id, lets Postgres read only the
     # shots (session_id, result) index (see docs/query-optimization.md).
     with connect() as connection:
@@ -378,11 +385,11 @@ def list_sessions(user_id, month=None):
         ).fetchall()
 
 
-def get_form_trend(user_id):
-    # Each session's average form numbers, oldest first, to see them change over time.
-    # Without pickup games, since other people took those shots.
-    # The spread says how much a number changed from shot to shot inside the session, so a
-    # gap between two sessions can be compared with it.
+def get_form_trend(user_id: int) -> list[dict]:
+    """Each session's average form numbers, oldest first, to see them change over time.
+    Without pickup games, since other people took those shots.
+    The spread says how much a number changed from shot to shot inside the session, so a
+    gap between two sessions can be compared with it."""
     with connect() as connection:
         return connection.execute(
             f"""
@@ -403,10 +410,10 @@ def get_form_trend(user_id):
         ).fetchall()
 
 
-def get_jump_shots(user_id):
-    # Every shot of every finished session, oldest session first and in the order the shots
-    # were taken. backend/fatigue.py fits its model from these rows. Without pickup games, since
-    # other people took those shots.
+def get_jump_shots(user_id: int) -> list[dict]:
+    """Every shot of every finished session, oldest session first and in the order the shots
+    were taken. backend/fatigue.py fits its model from these rows. Without pickup games, since
+    other people took those shots."""
     with connect() as connection:
         return connection.execute(
             """
@@ -421,7 +428,8 @@ def get_jump_shots(user_id):
         ).fetchall()
 
 
-def get_stats(user_id):
+def get_stats(user_id: int) -> dict:
+    """A user's makes, misses and shooting percentage for each month, and for all months together."""
     with connect() as connection:
         rows = connection.execute(
             """

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import cv2 as cv
 import mediapipe as mp
+import numpy as np
 from mediapipe.tasks import python as tasks
 from mediapipe.tasks.python import vision
 
@@ -28,7 +29,7 @@ class PoseModel:
             running_mode=vision.RunningMode.VIDEO,
         ))
 
-    def keypoints(self, frame, timestamp_s):
+    def keypoints(self, frame: np.ndarray, timestamp_s: float) -> tuple[dict, dict]:
         """(points, world) for the most obvious person in the frame. Frames must come in time order.
 
         points: {"left_knee": [x, y, how sure it is seen from 0 to 1], ...} in pixels.
@@ -46,5 +47,5 @@ class PoseModel:
         }
         return points, {name: [world[i].x, world[i].y, world[i].z] for name, i in JOINTS.items()}
 
-    def close(self):
+    def close(self) -> None:
         self.landmarker.close()

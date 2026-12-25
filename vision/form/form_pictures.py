@@ -4,7 +4,10 @@ with the joints that number uses drawn on top. The page shows them when a shot i
 Only the joints are drawn, not the angle. The knee and arm numbers come from up-and-down
 distances (see shot_form.py), so from behind an angle drawn on the picture would not match them.
 """
+from pathlib import Path
+
 import cv2 as cv
+import numpy as np
 
 # Same as SEEN in shot_form.py: a joint seen less surely than this is not drawn.
 SEEN = 0.5
@@ -24,6 +27,7 @@ BODY = [
 
 
 def legs(arm):
+    """The bones of both legs, whichever arm shoots."""
     return [(f"{side}_{a}", f"{side}_{b}") for side in SIDES for a, b in (("hip", "knee"), ("knee", "ankle"))]
 
 
@@ -71,7 +75,9 @@ def picture(image, frame, name, arm):
     return cv.resize(crop, (round(crop.shape[1] * HEIGHT / crop.shape[0]), HEIGHT), interpolation=cv.INTER_AREA)
 
 
-def save_pictures(shot_number, form, pose_frames, images, folder):
+def save_pictures(
+    shot_number: int, form: dict, pose_frames: list[dict], images: dict[int, np.ndarray], folder: Path
+) -> None:
     """One picture per measured number of one shot, saved as <folder>/<shot number>_<number>.jpg.
     pose_frames are the frames the form was measured on, with their joints and frame index.
     images holds the picture of every frame a number was read on, by frame index."""

@@ -18,7 +18,7 @@ from .accounts import User
 router = APIRouter()
 
 
-def public_session(session):
+def public_session(session: dict) -> dict:
     """A session the way the page gets it, with addresses for its video and pictures."""
     video_url = None
     if session["status"] == "COMPLETED" and session["output_path"]:

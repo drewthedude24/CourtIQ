@@ -1,12 +1,16 @@
 import json
 import time
 from collections import deque
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from vision.detection.rim_shot_detector import MAX_WATCH_S
+from vision.detection.yolo_detector import YoloDetector
 from vision.form.form_pictures import save_pictures
 from vision.form.pose_model import PoseModel
 from vision.form.shot_form import FORM_WINDOW_S, IN_THE_AIR_S, ball_and_hoop, ball_in_hand, measure
+from vision.video.video_reader import VideoReader
 
 
 class FormPass:
@@ -23,7 +27,10 @@ class FormPass:
     shooter's part is over, and the rest of the frames are not looked at.
     """
 
-    def __init__(self, video, fps, yolo_detector, output_path, on_shot):
+    def __init__(
+        self, video: VideoReader, fps: float, yolo_detector: YoloDetector, output_path: Path,
+        on_shot: Callable[[dict], None],
+    ):
         self.video = video     # only used to turn a kept frame into a picture
         self.yolo_detector = yolo_detector
         self.output_path = output_path
@@ -39,12 +46,12 @@ class FormPass:
         # at most MAX_WATCH_S after the ball reaches the rim, and its form is read on the FORM_WINDOW_S before.
         self.recent_frames = deque(maxlen=round(fps * (FORM_WINDOW_S + MAX_WATCH_S + 0.5)))
 
-    def add_frame(self, yuv, note):
+    def add_frame(self, yuv: bytes, note: dict) -> None:
         """Remember a frame. The main loop calls this for every frame, in order."""
         self.recent_frames.append((len(self.frame_notes), yuv))
         self.frame_notes.append(note)
 
-    def add_shot(self, event):
+    def add_shot(self, event: dict) -> None:
         """Hand a shot to the thread, with the frames before it."""
         # A waiting shot holds its frames in memory (about 100 MB), so at most one may wait.
         if len(self.shots) >= 2:
@@ -58,6 +65,7 @@ class FormPass:
         self.shots.append(self.thread.submit(self.measure_shot, event, shot_number, frames))
 
     def measure_shot(self, event, shot_number, frames):
+        """Runs in the thread: find the joints in the frames, then measure the form and save its pictures."""
         start = time.perf_counter()
         if self.pose_model is None:
             self.pose_model = PoseModel()
@@ -101,7 +109,7 @@ class FormPass:
         self.seconds += time.perf_counter() - start
         self.on_shot(event)  # after the pictures, so they are on disk by the time it hears
 
-    def finish(self, on_progress):
+    def finish(self, on_progress: Callable[[str, int, int], None]) -> None:
         """Wait for every shot."""
         for done, shot in enumerate(self.shots, start=1):
             shot.result()  # Also raises here anything that went wrong in the thread.

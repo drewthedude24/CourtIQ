@@ -1,6 +1,8 @@
+from pathlib import Path
+
+import numpy as np
 import torch
 from ultralytics import YOLO
-from pathlib import Path
 
 MODELS = Path(__file__).resolve().parents[2] / "models"
 
@@ -20,6 +22,12 @@ def model_for_this_machine(model):
 
 
 class YoloDetector():
+    """Finds the ball and the hoop in a picture.
+
+    A detection is a dict: class_id (0 is a ball, 1 a hoop), confidence (0 to 1), bbox (x1, y1, x2, y2),
+    center (x, y), and source: "full" for the whole frame, "focus" for a zoomed-in part.
+    """
+
     # confidence_threshold is the least sure a detection may be
     # device is what core to run yolo with, mps is gpu, cpu, cuda, amd, tpu ...
     def __init__(
@@ -44,7 +52,7 @@ class YoloDetector():
         self.focus_image_size = focus_image_size
         self.focus_skip_confidence = focus_skip_confidence
 
-    def detect_full_frame(self, frame, image_size=None):
+    def detect_full_frame(self, frame: np.ndarray, image_size: int | None = None) -> list[dict]:
         """Only the full-frame pass. It needs nothing from earlier frames, so it can run ahead."""
         results = self.full_frame_model.predict(
             frame,
@@ -56,7 +64,9 @@ class YoloDetector():
         )
         return self._extract_detections(results[0], source="full")
 
-    def detect_focus_regions(self, frame, focus_regions, full_detections):
+    def detect_focus_regions(
+        self, frame: np.ndarray, focus_regions: list[tuple | None], full_detections: list[dict]
+    ) -> list[dict]:
         """Zoom in on parts of the frame, and add what is found there to full_detections (what
         detect_full_frame() found on this frame). A region where it already found a clear ball is skipped."""
         detections = full_detections
@@ -93,6 +103,7 @@ class YoloDetector():
 
     @staticmethod
     def _extract_detections(result, offset=(0, 0), source="full"):
+        """YOLO's result as a list of detections. offset: where the crop's corner is in the frame."""
         detections = []
         if result.boxes is None:
             return detections
@@ -118,6 +129,7 @@ class YoloDetector():
 
     @classmethod
     def _normalize_focus_regions(cls, regions, frame_shape):
+        """The first two regions, kept inside the frame. Tiny ones are dropped and overlapping ones joined."""
         frame_height, frame_width = frame_shape[:2]
         normalized = []
         for region in regions:
@@ -149,6 +161,7 @@ class YoloDetector():
 
     @classmethod
     def _deduplicate_detections(cls, detections):
+        """Keep only the surest detection of each ball or hoop."""
         selected = []
         for detection in sorted(
             detections,
@@ -177,6 +190,7 @@ class YoloDetector():
 
     @classmethod
     def _same_object(cls, first, second):
+        """Whether two boxes show one thing: they overlap, or they are balls right next to each other."""
         if cls._intersection_over_union(first["bbox"], second["bbox"]) >= 0.35:
             return True
         if first["class_id"] != 0:
@@ -198,6 +212,7 @@ class YoloDetector():
 
     @staticmethod
     def _intersection_over_union(first_bbox, second_bbox):
+        """How much two boxes overlap: shared area / total area."""
         first_x1, first_y1, first_x2, first_y2 = first_bbox
         second_x1, second_y1, second_x2, second_y2 = second_bbox
         intersection_width = max(0, min(first_x2, second_x2) - max(first_x1, second_x1))
