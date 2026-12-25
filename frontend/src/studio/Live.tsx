@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FORM_COLUMNS, formatNumber, formatTime } from "../format";
-import { keepScreenOn, openCamera, recordingType, startRecording, type LiveRecording, type SendStatus } from "../live";
-import type { Session } from "../types";
+import { FORM_COLUMNS, formatNumber, formatTime } from "../shared/format";
+import { keepScreenOn, openCamera, recordingType, startRecording, type LiveRecording, type SendStatus } from "./recording";
+import type { Session } from "../shared/types";
 
 // intro: what Live does, and a button that starts the camera. camera: the preview and Record.
 // recording: shots show up as they happen. finishing: recording is over and the server reads

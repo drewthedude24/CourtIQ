@@ -7,8 +7,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-import backend.app as api
-from backend import database
+from backend import config, database, jobs
 from backend.app import app
 
 
@@ -63,7 +62,7 @@ def uploaded_clip(client, monkeypatch):
         form = {**dict.fromkeys(database.FORM_NUMBERS), "knee_bend_deg": 95.5, "flight_time_s": 1.0}
         return [{"result": "MAKE", "timestamp_s": 1.5, "form": form}]
 
-    monkeypatch.setattr(api, "load_vision_processor", lambda: fake_detector)
+    monkeypatch.setattr(jobs, "load_vision_processor", lambda: fake_detector)
 
     files = {"file": ("clip.mov", b"fake upload", "video/quicktime")}
     return client.post("/api/sessions", files=files).json()["id"]
@@ -97,7 +96,7 @@ def test_files_are_saved_in_the_users_own_folder_relative_to_the_project(uploade
 
     assert session["input_path"] == f"storage/test/uploads/{ann}/{uploaded_clip}/input.mov"
     assert session["output_path"] == f"storage/test/results/{ann}/{uploaded_clip}/annotated.mp4"
-    assert (api.RESULT_ROOT / str(ann) / uploaded_clip / "form" / "1_knee_bend_deg.jpg").exists()
+    assert (config.RESULT_ROOT / str(ann) / uploaded_clip / "form" / "1_knee_bend_deg.jpg").exists()
 
 
 def test_video_is_found_whatever_folder_the_server_runs_from(client, uploaded_clip, monkeypatch, tmp_path):
@@ -154,7 +153,7 @@ def test_a_running_job_reports_how_far_it_is(client, monkeypatch):
         (Path(output_directory) / "annotated.mp4").write_bytes(b"fake video")
         return []
 
-    monkeypatch.setattr(api, "load_vision_processor", lambda: fake_detector)
+    monkeypatch.setattr(jobs, "load_vision_processor", lambda: fake_detector)
 
     files = {"file": ("clip.mov", b"fake upload", "video/quicktime")}
     session_id = client.post("/api/sessions", files=files).json()["id"]
@@ -186,7 +185,7 @@ def test_fatigue_report_is_fitted_from_my_own_shots_only(client, ben, monkeypatc
             for shot in range(6)
         ]
 
-    monkeypatch.setattr(api, "load_vision_processor", lambda: fake_detector)
+    monkeypatch.setattr(jobs, "load_vision_processor", lambda: fake_detector)
     for _ in range(3):
         client.post("/api/sessions", files={"file": ("clip.mov", b"fake upload", "video/quicktime")})
 
@@ -219,8 +218,8 @@ def test_deleting_a_session_removes_only_that_session(client, uploaded_clip):
         shots = connection.execute("SELECT session_id FROM shots").fetchall()
     assert [shot["session_id"] for shot in shots] == ["keep"]
     folder = Path(str(user_id("ann@example.com"))) / uploaded_clip
-    assert not (api.UPLOAD_ROOT / folder).exists()
-    assert not (api.RESULT_ROOT / folder).exists()
+    assert not (config.UPLOAD_ROOT / folder).exists()
+    assert not (config.RESULT_ROOT / folder).exists()
 
 
 def test_deleting_an_unknown_session_returns_404(client):
@@ -312,14 +311,14 @@ def live_detector(monkeypatch):
         (Path(output_directory) / "annotated.mp4").write_bytes(b"fake video")
         return [make, miss]
 
-    monkeypatch.setattr(api, "load_vision_processor", lambda: fake_detector)
+    monkeypatch.setattr(jobs, "load_vision_processor", lambda: fake_detector)
     yield seen
     # Stop every live session, so no job is left running into the next test's empty database.
-    # list(): a job that ends removes its session from api.live while this loops.
-    for state in list(api.live.values()):
+    # list(): a job that ends removes its session from jobs.live while this loops.
+    for state in list(jobs.live.values()):
         state["stopped"] = True
-    wait_for(lambda: all(state["next"] == 0 for state in list(api.live.values())))
-    api.live.clear()
+    wait_for(lambda: all(state["next"] == 0 for state in list(jobs.live.values())))
+    jobs.live.clear()
 
 
 def start_live(client, mime_type="video/webm;codecs=vp8"):
@@ -347,7 +346,7 @@ def test_starting_a_live_session(client, live_detector, mime_type, file_name):
     ann = user_id("ann@example.com")
     saved = database.get_session(session["id"], ann)
     assert saved["input_path"] == f"storage/test/uploads/{ann}/{session['id']}/{file_name}"
-    assert (api.RESULT_ROOT / str(ann) / session["id"]).is_dir()
+    assert (config.RESULT_ROOT / str(ann) / session["id"]).is_dir()
 
 
 @pytest.mark.parametrize("settings", [
@@ -369,7 +368,7 @@ def test_live_pieces_are_added_in_order_and_start_the_detector(client, live_dete
     answers = [send_piece(client, session_id, n, data) for n, data in enumerate([b"aa", b"bb", b"cc"])]
 
     assert [(a.status_code, a.json()) for a in answers] == [(200, {"next": 1}), (200, {"next": 2}), (200, {"next": 3})]
-    input_path = api.PROJECT_ROOT / database.get_session(session_id, user_id("ann@example.com"))["input_path"]
+    input_path = config.PROJECT_ROOT / database.get_session(session_id, user_id("ann@example.com"))["input_path"]
     assert input_path.read_bytes() == b"aabbcc"
     wait_for(lambda: "fps" in live_detector)
     assert (live_detector["input_path"], live_detector["fps"]) == (str(input_path), 30)
@@ -380,7 +379,7 @@ def test_live_pieces_are_added_in_order_and_start_the_detector(client, live_dete
 
 def test_a_job_waiting_for_the_detector_stays_queued(client, live_detector):
     # Another job holds the detector, so this one has to wait its turn.
-    with api.vision_lock:
+    with jobs.vision_lock:
         session_id = start_live(client).json()["id"]
         send_piece(client, session_id, 0, b"aa")
         time.sleep(0.2)  # Time for the job's thread to start and reach the lock.
@@ -397,7 +396,7 @@ def test_a_repeated_live_piece_changes_nothing(client, live_detector):
     response = send_piece(client, session_id, 1, b"XX")
 
     assert (response.status_code, response.json()) == (200, {"next": 2})
-    input_path = api.PROJECT_ROOT / database.get_session(session_id, user_id("ann@example.com"))["input_path"]
+    input_path = config.PROJECT_ROOT / database.get_session(session_id, user_id("ann@example.com"))["input_path"]
     assert input_path.read_bytes() == b"aabb"
 
 
@@ -413,7 +412,7 @@ def test_a_live_piece_from_the_future_is_refused(client, live_detector):
 
 
 def test_a_live_session_stops_taking_pieces_past_the_size_limit(client, live_detector, monkeypatch):
-    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 5)
+    monkeypatch.setattr(config, "MAX_UPLOAD_BYTES", 5)
     session_id = start_live(client).json()["id"]
     send_piece(client, session_id, 0, b"aaa")
 
@@ -477,7 +476,7 @@ def test_stopping_a_live_session_before_any_video_fails_it(client, live_detector
     assert response.status_code == 200
     session = client.get(f"/api/sessions/{session_id}").json()
     assert (session["status"], session["error_message"]) == ("FAILED", "No video arrived.")
-    assert session_id not in api.live
+    assert session_id not in jobs.live
     assert client.post(f"/api/live/{session_id}/stop").status_code == 200
     assert send_piece(client, session_id, 0, b"aa").status_code == 409
 
@@ -486,7 +485,7 @@ def test_a_silent_live_session_counts_as_stopped(client, live_detector, monkeypa
     session_id = start_live(client).json()["id"]
     send_piece(client, session_id, 0, b"aa")
     # Instead of waiting 60 seconds for the phone to go quiet.
-    monkeypatch.setattr(api, "LIVE_SILENCE_S", 0.1)
+    monkeypatch.setattr(config, "LIVE_SILENCE_S", 0.1)
 
     wait_for(lambda: status(client, session_id) == "COMPLETED")
 
@@ -532,7 +531,7 @@ def upload_game(client, who_shot, monkeypatch):
         return [{"result": "MAKE", "timestamp_s": 0.2}, {"result": "MISS", "timestamp_s": 0.5},
                 {"result": "MAKE", "timestamp_s": 0.7}]
 
-    monkeypatch.setattr(api, "load_vision_processor", lambda: fake_detector)
+    monkeypatch.setattr(jobs, "load_vision_processor", lambda: fake_detector)
 
     def upload():
         files = {"file": ("game.mp4", b"fake upload", "video/mp4")}
@@ -574,7 +573,7 @@ def test_an_uploaded_pickup_game_finds_its_shooters_by_itself(client, game, who_
     }
     assert (two["number"], two["misses"], two["pictures"]) == (2, 1, [])
     ann = user_id("ann@example.com")
-    assert who_shot.asked.video_path == api.UPLOAD_ROOT / str(ann) / game / "input.mp4"
+    assert who_shot.asked.video_path == config.UPLOAD_ROOT / str(ann) / game / "input.mp4"
     assert (who_shot.asked.fps, who_shot.asked.shot_times) == (20, [0.2, 0.5, 0.7])
 
 
@@ -638,7 +637,7 @@ def test_who_shot_waits_its_turn_as_queued(client, upload_game, who_shot):
     who_shot.error = "The models broke."
     game = upload_game()
     who_shot.error = None
-    with api.vision_lock:
+    with jobs.vision_lock:
         sending = threading.Thread(target=run_who_shot_again, args=(client, game))
         sending.start()
         wait_for(lambda: load(client, game)["who_shot_status"] == "QUEUED")

@@ -3,5 +3,7 @@
 -r requirements.txt
 # Gives a picture of a person 512 numbers that tell people apart.
 reid>=0.1,<1
+# Follows each person from frame to frame.
+supervision>=0.34,<1
 # Runs the models on a machine with no GPU.
 openvino

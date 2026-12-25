@@ -4,6 +4,8 @@ A look is the list of numbers a model gives for a picture of a person (see detec
 track that look alike are joined into one person. Nobody has to say who is who, or how many there are.
 """
 import shutil
+from collections.abc import Collection, Iterator
+from pathlib import Path
 
 import cv2 as cv
 import numpy as np
@@ -29,7 +31,9 @@ CLEAR, EDGE = 0.02, 5
 MARGIN = 0.06  # added on every side of the box, as a share of its size
 
 
-def find_people(frames, pieces, look_rows, looks):
+def find_people(
+    frames: np.ndarray, pieces: np.ndarray, look_rows: np.ndarray, looks: np.ndarray
+) -> list[np.ndarray]:
     """One array of box rows per person: the boxes with a look that show them.
 
     frames, pieces: the frame and the piece of track of every box. look_rows: which box each look is of.
@@ -65,7 +69,7 @@ def find_people(frames, pieces, look_rows, looks):
     return [look_rows[group] for group in groups if len(np.unique(look_frames[group])) >= least]
 
 
-def is_like(found, tracks, pieces, shooter_box, person):
+def is_like(found: dict, tracks: np.ndarray, pieces: np.ndarray, shooter_box: int, person: np.ndarray) -> bool:
     """Whether the shooter looked like this person around the shot.
 
     Matching gives every box the best name that is left, so somebody who only played for a while
@@ -82,7 +86,9 @@ def is_like(found, tracks, pieces, shooter_box, person):
     return shooter @ average >= MIN_LIKE
 
 
-def save_body_pictures(video_path, found, people, output_directory):
+def save_body_pictures(
+    video_path: str | Path, found: dict, people: dict[int, np.ndarray], output_directory: Path
+) -> None:
     """Save up to PICTURES pictures of everyone as <output_directory>/players/<number>_<0, 1 or 2>.jpg.
 
     people: {number: the rows find_people gave}.
@@ -126,7 +132,7 @@ def best_boxes(found, rows, width, height):
     return best[:PICTURES]
 
 
-def frames_at(video_path, wanted):
+def frames_at(video_path: str | Path, wanted: Collection[int]) -> Iterator[tuple[int, np.ndarray]]:
     """(frame number, picture) of every wanted frame, in order. It counts frames from the start,
     because jumping to one can land on a neighbour when a video's frames are unevenly spaced."""
     video = cv.VideoCapture(str(video_path))
@@ -141,7 +147,7 @@ def frames_at(video_path, wanted):
         yield frame, picture
 
 
-def grow(box, share, width, height):
+def grow(box: np.ndarray, share: float, width: float, height: float) -> tuple[int, int, int, int]:
     """The box grown by this share of its size on every side, kept inside the picture: x0, y0, x1, y1."""
     grow_x, grow_y = share * (box[2] - box[0]), share * (box[3] - box[1])
     return (int(max(0, box[0] - grow_x)), int(max(0, box[1] - grow_y)),

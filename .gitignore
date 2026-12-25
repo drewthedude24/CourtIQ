@@ -27,5 +27,14 @@ storage/test/
 frontend/node_modules/
 frontend/dist/
 
-# Eval clips are too big for git. The 4 older clips in video/ were committed before this.
+# Eval clips are too big for git
 video/*
+
+# Private notes, agent files and secrets
+*.local.md
+CLAUDE.md
+DESIGN.md
+.claude/
+.impeccable/
+.rederive/
+.env

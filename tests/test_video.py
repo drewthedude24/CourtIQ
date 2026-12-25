@@ -4,8 +4,8 @@ import time
 
 import numpy as np
 
-from vision.video_reader import VideoReader
-from vision.video_writer import start_video_writer
+from vision.video.video_reader import VideoReader
+from vision.video.video_writer import start_video_writer
 
 
 def probe(path, entry):

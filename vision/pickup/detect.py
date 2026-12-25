@@ -13,6 +13,7 @@ to 0.5 s after it. Every other frame is skipped.
 The looks need the `reid` package (requirements-pickup.txt). It is imported only when this runs.
 """
 from collections import defaultdict
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +39,14 @@ BEFORE_S, AFTER_S = 2, 0.5
 MIN_CROP, GROW, WRIST_IMAGE_SIZE = 0.3, 0.15, 192
 
 
-def detect(video_path, fps, out_path, shot_times, also_frames=(), on_progress=lambda done, total: None):
+def detect(
+    video_path: str | Path,
+    fps: float,
+    out_path: Path,
+    shot_times: list[float],
+    also_frames: Iterable[int] = (),
+    on_progress: Callable[[int, int], None] = lambda done, total: None,
+) -> None:
     """Save one .npz file with the boxes, wrists and looks near each shot.
 
     fps: the frame rate the shot times were worked out with. The one in the file is not used, because
@@ -48,22 +56,9 @@ def detect(video_path, fps, out_path, shot_times, also_frames=(), on_progress=la
     on_progress(done, total) counts the frames the models have looked at.
     """
     import supervision as sv
-    from reid import ReIDModel
 
     device = "mps" if torch.backends.mps.is_available() else "cpu"
-    people, ball = load("yolo26l.pt", IMAGE_SIZE), load(BALL_MODEL, IMAGE_SIZE)
-    pose = load("yolo26s-pose.pt", WRIST_IMAGE_SIZE)
-    looks = ReIDModel.from_pretrained("osnet_x1_0_msmt17_combineall", device=device)
-    if device == "cpu":
-        # The same for the looks model: 54 ms a frame in OpenVINO on the server, over 2,000 in PyTorch.
-        # `reid` has no setting for this, so its two inner parts are used directly.
-        import openvino
-
-        # The export is told that the number of crops changes from frame to frame.
-        exported = torch.export.export(looks._backbone, (torch.zeros(2, 3, 256, 128),),
-                                       dynamic_shapes=({0: torch.export.Dim("crops")},))
-        fast = openvino.compile_model(openvino.convert_model(exported), "CPU")
-        looks._embed_batch = lambda crops: fast(crops.numpy())[0]
+    people, ball, pose, looks = load_models(device)
     found = defaultdict(list)  # name -> one array per frame, joined at the end
     people_so_far = 0
 
@@ -110,6 +105,26 @@ def detect(video_path, fps, out_path, shot_times, also_frames=(), on_progress=la
     np.savez_compressed(
         out_path, fps=fps, **{name: np.concatenate(rows) for name, rows in found.items()}
     )
+
+
+def load_models(device):
+    """The four models: people, ball and rim, joints, and looks (a person's picture as 512 numbers)."""
+    from reid import ReIDModel
+
+    people, ball = load("yolo26l.pt", IMAGE_SIZE), load(BALL_MODEL, IMAGE_SIZE)
+    pose = load("yolo26s-pose.pt", WRIST_IMAGE_SIZE)
+    looks = ReIDModel.from_pretrained("osnet_x1_0_msmt17_combineall", device=device)
+    if device == "cpu":
+        # The same for the looks model: 54 ms a frame in OpenVINO on the server, over 2,000 in PyTorch.
+        # `reid` has no setting for this, so its two inner parts are used directly.
+        import openvino
+
+        # The export is told that the number of crops changes from frame to frame.
+        exported = torch.export.export(looks._backbone, (torch.zeros(2, 3, 256, 128),),
+                                       dynamic_shapes=({0: torch.export.Dim("crops")},))
+        fast = openvino.compile_model(openvino.convert_model(exported), "CPU")
+        looks._embed_batch = lambda crops: fast(crops.numpy())[0]
+    return people, ball, pose, looks
 
 
 def load(weights, image_size):

@@ -11,11 +11,11 @@ On the server, inside the running container:
 import sys
 from pathlib import Path
 
-from . import app as api
-from . import database
+from . import config, database
+from .files import session_folder
 
 
-def give_old_sessions(email):
+def give_old_sessions(email: str) -> int:
     """Returns how many sessions were handed over."""
     user = database.get_user_by_email(email.strip().lower())
     if user is None:
@@ -29,16 +29,16 @@ def give_old_sessions(email):
         ).fetchall()
         for session in sessions:
             new_paths = {}
-            for column, root in [("input_path", api.UPLOAD_ROOT), ("output_path", api.RESULT_ROOT)]:
+            for column, root in [("input_path", config.UPLOAD_ROOT), ("output_path", config.RESULT_ROOT)]:
                 old_folder = root / session["id"]
-                new_folder = api.session_folder(root, user["id"], session["id"])
+                new_folder = session_folder(root, user["id"], session["id"])
                 if old_folder.exists():
                     new_folder.parent.mkdir(parents=True, exist_ok=True)
                     old_folder.rename(new_folder)
                 # A failed session has no output_path.
                 old_path = session[column]
                 new_paths[column] = (
-                    str((new_folder / Path(old_path).name).relative_to(api.PROJECT_ROOT))
+                    str((new_folder / Path(old_path).name).relative_to(config.PROJECT_ROOT))
                     if old_path else None
                 )
             connection.execute(

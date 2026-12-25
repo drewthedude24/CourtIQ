@@ -1,6 +1,6 @@
 # The ring and the trail on the ball
 
-How the annotated video decides where the ball is on every frame (`vision/ball_path.py`),
+How the annotated video decides where the ball is on every frame (`vision/detection/ball_path.py`),
 and how that was measured.
 
 ## The problem

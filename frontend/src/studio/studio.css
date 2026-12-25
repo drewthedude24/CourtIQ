@@ -1247,7 +1247,7 @@ figure {
   stroke-width: 2;
 }
 
-/* ---------- Signed out: the login form (Login.tsx) ---------- */
+/* ---------- Signed out: the login form (../shared/Login.tsx) ---------- */
 
 .login {
   display: grid;
@@ -1289,7 +1289,7 @@ button.button {
   font-weight: 600;
 }
 
-/* ---------- Signed out: the landing page (../Landing.tsx) ----------
+/* ---------- Signed out: the landing page (../shared/Landing.tsx) ----------
 
    The same scroll story as the original page, in Studio's colors, ending on the Studio logo.
    The story is a tall block and the screen inside it sticks to the screen, so scrolling through

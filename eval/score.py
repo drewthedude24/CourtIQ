@@ -29,7 +29,9 @@ MATCH_WINDOW_S = 2.0
 NOT_SCORED = "not scored"
 
 
-def match_shots(labels, detections, window_s=MATCH_WINDOW_S):
+def match_shots(
+    labels: list[tuple], detections: list[tuple], window_s: float = MATCH_WINDOW_S
+) -> tuple[list[tuple], list[tuple], list[tuple]]:
     """Pair labeled shots with detections, closest times first, each used once.
 
     labels and detections are lists of (time_s, result).
@@ -68,7 +70,7 @@ def count_by_kind(kinds, pairs, missed):
 
 def replay(clip):
     """Shot events from the detections saved for this clip, without touching the video."""
-    from vision.rim_shot_detector import RimShotDetector
+    from vision.detection.rim_shot_detector import RimShotDetector
 
     detector = RimShotDetector()
     with (OUTPUT_DIR / Path(clip).stem / "frames.jsonl").open() as f:
@@ -86,14 +88,12 @@ def main():
     if "--replay" in sys.argv:
         run_detector = replay
     else:
-        # Imported here so the tests can use match_shots without a database or models.
-        from backend.app import load_vision_processor
-
-        process_vid = load_vision_processor()
+        # Imported here so the tests can use match_shots without loading the models.
+        from vision.process_video import process_video
 
         def run_detector(clip):
             print(f"Running the detector on {clip}...")
-            return process_vid(str(VIDEO_DIR / clip), str(OUTPUT_DIR / Path(clip).stem))
+            return process_video(str(VIDEO_DIR / clip), str(OUTPUT_DIR / Path(clip).stem))
 
     labels, kinds = {}, {}
     with (PICKUP_LABELS_PATH if "--pickup" in sys.argv else LABELS_PATH).open() as f:

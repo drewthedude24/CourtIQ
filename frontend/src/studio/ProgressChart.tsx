@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { formatDate, formatPct } from "../format";
-import type { SessionSummary } from "../types";
+import { formatDate, formatPct } from "../shared/format";
+import type { SessionSummary } from "../shared/types";
 
 // Space around the plot, in pixels: room for the 0/50/100 labels, the % above each dot,
 // and the session numbers underneath.

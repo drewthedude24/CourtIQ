@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     error_message     text
 );
 
--- People with an account. An account is just an email, with no password (backend/accounts.py).
+-- People with an account. An account is just an email, with no password (backend/routes/accounts.py).
 CREATE TABLE IF NOT EXISTS users (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     email      text NOT NULL UNIQUE,
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS shots (
     UNIQUE (session_id, shot_number)
 );
 
--- The shooter's form on each shot (vision/shot_form.py). NULL when a number could not be
+-- The shooter's form on each shot (vision/form/shot_form.py). NULL when a number could not be
 -- measured. Added with ALTER, not inside CREATE TABLE above, so a database made before
 -- these columns existed gets them too.
 ALTER TABLE shots

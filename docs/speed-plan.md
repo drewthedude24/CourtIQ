@@ -25,7 +25,7 @@ finds or what the form numbers say.
 
 - Clip: `longvid.mov` (47 s, 1431 frames, 6 shots, portrait 720x1280, HEVC 10-bit).
 - Path: the same function the API runs for an upload (`run_processing_job` in
-  `backend/app.py`), so the H.264 step is included.
+  `backend/jobs.py`), so the H.264 step is included.
 - Machine: Docker on an Apple M5 Pro laptop, container pinned to 2 CPUs and 4 GB
   (`--cpuset-cpus 0,1 --memory 4g`). Pinning matters: with a plain `--cpus 2` limit the
   code still sees all 15 laptop CPUs and starts too many threads.
@@ -80,9 +80,9 @@ Each row was timed back to back against the row above it.
 | # | Change | 2 CPUs | 1 CPU | Where |
 |---|---|---|---|---|
 | | Start | 111 s | 167 s | |
-| 1 | **Encode the video once.** The drawn frames are piped straight into one ffmpeg H.264 encode (`-preset veryfast`) that runs next to the detector. Before, OpenCV wrote `mp4v` and ffmpeg then re-encoded the whole file. | 96 s | | `vision/video_writer.py`, `backend/app.py` |
-| 2 | **Form pass in a second thread.** Each shot is handed to a worker thread as soon as it is found, instead of after the whole video. One thread, shots in order, so the pose model sees the same frames in the same order. | 83 s | 141 s | `FormPass` in `vision/offline_runner.py` |
-| 3 | **Full-frame detector one frame ahead.** The full-frame pass needs nothing from the frame before. A helper thread reads the next frame and runs it while the main loop does the current frame's crops, tracking and drawing. Needs a second copy of the model (+92 MB). | 76 s | 135 s | `read_frame` in `vision/offline_runner.py`, `detect_full_frame` in `vision/yolo_detector.py` |
+| 1 | **Encode the video once.** The drawn frames are piped straight into one ffmpeg H.264 encode (`-preset veryfast`) that runs next to the detector. Before, OpenCV wrote `mp4v` and ffmpeg then re-encoded the whole file. | 96 s | | `vision/video/video_writer.py`, `backend/app.py` |
+| 2 | **Form pass in a second thread.** Each shot is handed to a worker thread as soon as it is found, instead of after the whole video. One thread, shots in order, so the pose model sees the same frames in the same order. | 83 s | 141 s | `FormPass` in `vision/form_pass.py` |
+| 3 | **Full-frame detector one frame ahead.** The full-frame pass needs nothing from the frame before. A helper thread reads the next frame and runs it while the main loop does the current frame's crops, tracking and drawing. Needs a second copy of the model (+92 MB). | 76 s | 135 s | `read_frame` in `vision/process_video.py`, `detect_full_frame` in `vision/detection/yolo_detector.py` |
 | 4 | **Dockerfile layer order.** The model conversion now comes before the code is copied, so a code-only change does not redo it. No effect on processing speed. | | | `Dockerfile` |
 
 (The start row is from the first day's runs, 110 and 112 s. The final back-to-back runs
@@ -152,7 +152,7 @@ with the 171 + 40 = 211 s measured before.
 ### 2. 16-bit floats on the server (faster, but it changed a result once)
 
 - The server's chip has AMX, a feature that runs 16-bit maths (bf16) much faster.
-  `with_full_precision()` in `vision/yolo_detector.py` turns it off on purpose.
+  `with_full_precision()` in `vision/detection/yolo_detector.py` turns it off on purpose.
 - Measured on the server when it was deployed (`docs/deploy.md`): the detector took 48 s
   with bf16 and 79 s without. That is 31 s on one clip, more than everything in this plan.
 - The cost, also measured then: the `longvid.mov` shot at 10.6 s flipped from miss to make.
@@ -250,12 +250,12 @@ longer have to stay identical. The floor is 90% of the labelled shots fully corr
 
 | # | Change | Where |
 |---|---|---|
-| 1 | **Frames are read through ffmpeg.** OpenCV took 10.4 ms a frame on iPhone clips, 9 ms of it turning the 10-bit HDR picture into a normal one. ffmpeg hands over plain 8-bit YUV and OpenCV turns that into BGR: 2.8 ms a frame. The picture comes out a little darker, because OpenCV was also brightening the HDR picture. | `vision/video_reader.py` |
-| 2 | **The detector looks at every 4th frame, and at every frame while a shot is on its way.** "On its way" is the rule the rim crop already used: the ball was seen high above the rim in the last second, or a shot is being watched. On the skipped frames the Kalman tracker predicts where the ball is. | `DETECT_EVERY` and `read_frame` in `vision/offline_runner.py` |
-| 3 | **Only one zoomed-in crop is left, the one on the rim.** The crop that followed the ball is gone. With it the score was the same, the form numbers were within noise, and the ring was on the ball in 3% more frames. | `vision/offline_runner.py` |
-| 4 | **A flat box is not a ball.** With frames skipped, the model twice called a flat strip at the edge of a crop a ball (once on the rim, once on a roof beside it), and at rim height that started a shot early. A box under half as tall as it is wide is now ignored. | `MIN_BALL_HEIGHT` in `vision/rim_shot_detector.py` |
-| 5 | **The form pass fills in the frames the detector skipped, and stops once the ball is in the air.** The release is found from the ball's position on every frame, so the form pass runs the ball detector on its own frames where the main loop did not. Pose stops 0.35 s after the ball leaves the hands, because no number is read later than that. | `FormPass` in `vision/offline_runner.py`, `ball_in_hand` in `vision/shot_form.py` |
-| 6 | **The ring rides the tracker's prediction over skipped frames**, so it does not blink. | `vision/overlay.py` |
+| 1 | **Frames are read through ffmpeg.** OpenCV took 10.4 ms a frame on iPhone clips, 9 ms of it turning the 10-bit HDR picture into a normal one. ffmpeg hands over plain 8-bit YUV and OpenCV turns that into BGR: 2.8 ms a frame. The picture comes out a little darker, because OpenCV was also brightening the HDR picture. | `vision/video/video_reader.py` |
+| 2 | **The detector looks at every 4th frame, and at every frame while a shot is on its way.** "On its way" is the rule the rim crop already used: the ball was seen high above the rim in the last second, or a shot is being watched. On the skipped frames the Kalman tracker predicts where the ball is. | `DETECT_EVERY` and `read_frame` in `vision/process_video.py` |
+| 3 | **Only one zoomed-in crop is left, the one on the rim.** The crop that followed the ball is gone. With it the score was the same, the form numbers were within noise, and the ring was on the ball in 3% more frames. | `vision/process_video.py` |
+| 4 | **A flat box is not a ball.** With frames skipped, the model twice called a flat strip at the edge of a crop a ball (once on the rim, once on a roof beside it), and at rim height that started a shot early. A box under half as tall as it is wide is now ignored. | `MIN_BALL_HEIGHT` in `vision/detection/rim_shot_detector.py` |
+| 5 | **The form pass fills in the frames the detector skipped, and stops once the ball is in the air.** The release is found from the ball's position on every frame, so the form pass runs the ball detector on its own frames where the main loop did not. Pose stops 0.35 s after the ball leaves the hands, because no number is read later than that. | `FormPass` in `vision/form_pass.py`, `ball_in_hand` in `vision/form/shot_form.py` |
+| 6 | **The ring rides the tracker's prediction over skipped frames**, so it does not blink. | `vision/video/overlay.py` |
 
 ### What it costs
 
@@ -408,10 +408,10 @@ number: frames in the clip divided by the seconds the job took (`frames` and `to
 | # | Change | Six clips on the server | Where |
 |---|---|---|---|
 | | Live code | 18.2 frames a second | |
-| 1 | **ffmpeg shrinks the video to the detector's 720p as it decodes.** Python never sees a 1080p frame, and the annotated video is no longer written at the upload's size. Nothing changes for a 720p clip. | | `vision/video_reader.py`, `vision/offline_runner.py` |
-| 2 | **The video is read once.** The main loop keeps the last 4.5 s of frames in memory, in the small form ffmpeg hands them over. When a shot is found, the form pass gets the frames before it from there. The form pictures are drawn from the same frames. Before, the video was decoded a second time for the form pass and opened a third time for the pictures. If two shots are already waiting, the main loop waits, so memory stays bounded. | | `FormPass` and `recent_frames` in `vision/offline_runner.py`, `vision/form_pictures.py` |
-| 3 | **The annotated video is saved at 540p.** The frame is shrunk before the overlay is drawn. | 23.6 with 1 to 3 | `OFFLINE_VIDEO_SIZE` in `vision/offline_runner.py` |
-| 4 | **The detector runs in 16-bit floats on the server.** `with_full_precision()` is gone, so OpenVINO uses bfloat16, which this chip has special instructions for. | 29.5 | `vision/yolo_detector.py` |
+| 1 | **ffmpeg shrinks the video to the detector's 720p as it decodes.** Python never sees a 1080p frame, and the annotated video is no longer written at the upload's size. Nothing changes for a 720p clip. | | `vision/video/video_reader.py`, `vision/process_video.py` |
+| 2 | **The video is read once.** The main loop keeps the last 4.5 s of frames in memory, in the small form ffmpeg hands them over. When a shot is found, the form pass gets the frames before it from there. The form pictures are drawn from the same frames. Before, the video was decoded a second time for the form pass and opened a third time for the pictures. If two shots are already waiting, the main loop waits, so memory stays bounded. | | `FormPass` and `recent_frames` in `vision/form_pass.py`, `vision/form/form_pictures.py` |
+| 3 | **The annotated video is saved at 540p.** The frame is shrunk before the overlay is drawn. | 23.6 with 1 to 3 | `ANNOTATED_SIZE` in `vision/process_video.py` |
+| 4 | **The detector runs in 16-bit floats on the server.** `with_full_precision()` is gone, so OpenVINO uses bfloat16, which this chip has special instructions for. | 29.5 | `vision/detection/yolo_detector.py` |
 
 On the laptop (Docker pinned to 1 CPU), where each step could be timed alone:
 

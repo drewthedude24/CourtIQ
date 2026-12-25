@@ -56,7 +56,7 @@ The last 7 were out of reach of the first rules. The rules below find 3 of the 6
 
 ## The rules now
 
-All in `vision/rim_shot_detector.py`. Distances are in hoop-widths and times in seconds, so nothing
+All in `vision/detection/rim_shot_detector.py`. Distances are in hoop-widths and times in seconds, so nothing
 depends on the video's size or frame rate.
 
 **What counts as the ball.** The model calls other things a ball too, and in dim light it is not sure of the
@@ -87,7 +87,7 @@ real one. So each box is also checked against what a real ball does:
     net in under 0.22 seconds fell freely behind the rim. In the clips a fall behind the rim took under 0.21
     seconds and a make that bounced first took 0.25 or more.
 
-Seeing better, in `vision/offline_runner.py`:
+Seeing better, in `vision/process_video.py`:
 
 - The zoomed-in crop of the rim runs on every 2nd frame, and on every frame while a ball is near the rim. It
   used to run only while a shot was on its way. The full picture is looked at on every 6th frame when idle.
@@ -96,7 +96,7 @@ Seeing better, in `vision/offline_runner.py`:
 - It stays on one hoop. In the gym it used to drift to the second hoop when a player blocked the first.
 - A hoop filmed from the side gets a box that is too tall, 1.6 times its width in the dusk clip, and that puts the rim
   line and the crop in the wrong place. A box over 1.3 times taller than wide is cut to the square in its middle. This is
-  in `vision/rim_shot_detector.py`. No other scored clip has a box that tall, except 0.2% of the frames of `s1.mov`.
+  in `vision/detection/rim_shot_detector.py`. No other scored clip has a box that tall, except 0.2% of the frames of `s1.mov`.
 
 With the old model, moving each threshold up and down changed the 3v3 clip by at most 2 shots and the solo
 clips by at most 1 (replayed on saved detections).

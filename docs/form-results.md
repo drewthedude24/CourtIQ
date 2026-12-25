@@ -12,7 +12,7 @@ shooter at 30 fps.
 ## What was tested
 
 For each shot, two pose models looked at the 2.5 seconds before the ball reached the rim:
-YOLO pose (`yolo26n-pose.pt`, already in the repo) and MediaPipe (Google's model, which also
+YOLO pose (`yolo26n-pose.pt`) and MediaPipe (Google's model, which also
 guesses 3D positions). Each form number was then worked out up to three ways:
 
 - **flat**: the angle as drawn in the picture.
@@ -93,7 +93,7 @@ came from shots where the arm was hidden behind the body for part of that hold, 
 tightest moment fell in a missing frame.
 
 The rule now: the elbow is reported only when the arm was seen in at least 80% of the
-0.6 s before the release (`ELBOW_SEEN` in `vision/shot_form.py`). With that rule it reads
+0.6 s before the release (`ELBOW_SEEN` in `vision/form/shot_form.py`). With that rule it reads
 63.3° with a 4.5° spread and a 2.0° wiggle, next to the 59 to 65° that side-view studies
 report. Without it: 74.4° and an 18° spread. The result barely moves with the settings:
 windows of 0.3 to 0.6 s and thresholds of 80 to 100% all give 39 to 42 shots at about 63°.
@@ -166,13 +166,13 @@ longer on makes in 5 of 6 clips.
 The first table gave a 0.3 s flight time and an arm pointing down at the release. The ball
 detector sometimes marks the shooter's lowered hand or shoe as a ball after the shot, and
 the first release rule took that as the ball being held again. The rule now follows the one
-real ball backward from the rim to the hand (`find_release` in `vision/shot_form.py`).
+real ball backward from the rim to the hand (`find_release` in `vision/form/shot_form.py`).
 
 ## In the real pipeline
 
-`process_vid` now measures form itself. The main loop keeps the last few seconds of frames
+`process_video` now measures form itself. The main loop keeps the last few seconds of frames
 in memory. Each time a shot is found, a second thread runs MediaPipe on only the 2.5 s
-before that shot (`FormPass` in `vision/offline_runner.py`), then adds a `form` block to
+before that shot (`FormPass` in `vision/form_pass.py`), then adds a `form` block to
 the shot event. The detector keeps going meanwhile. The keypoints are saved to `pose.jsonl` next to `frames.jsonl`.
 
 Reproduce: a full run in Docker, then the form table from what that run saved.
@@ -258,7 +258,7 @@ Both came from where the walk back to the hand started.
   picked the shooter's hand. The shot was saved with a 0.0 s flight time and a 142° knee bend.
 
 Now the walk starts from the ball sighting closest to the rim in the second before the detector's
-shot time (`find_arrival` in `vision/shot_form.py`), using the detector's steadied rim, which stays
+shot time (`find_arrival` in `vision/form/shot_form.py`), using the detector's steadied rim, which stays
 on the real hoop. If that sighting is more than 0.15 s before the shot time, the shot time is
 late and the flight time ends at the sighting.
 

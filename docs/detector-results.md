@@ -49,7 +49,7 @@ The baseline only counted a shot after the pose model saw a release (ball leavin
 wrist above the head). That release was missed for most shots, so the rim was never
 checked, even though YOLO saw the ball in about 90% of the frames around each shot.
 
-`vision/rim_shot_detector.py` drops the release step. A shot is the ball coming down from
+`vision/detection/rim_shot_detector.py` drops the release step. A shot is the ball coming down from
 above the rim to rim level near the hoop. A make is the ball then seen at least twice
 straight below the rim, in the net or dropping out of it.
 
@@ -129,3 +129,10 @@ ball's bottom edge lands exactly on the rim line. The Docker run found it.
 | s4.mov | 10 | 2 | 2 | 8 | 0 |
 | s5.mov | 10 | 6 | 6 | 4 | 0 |
 | Total | 63 | 21 | 18 | 42 | 1 |
+
+## Training pictures
+
+The ball and hoop model (`models/basketball_yolo.pt`) was trained on 1,347 labeled pictures from
+[Basketball Detection](https://universe.roboflow.com/basketball-qus2n/basketball-detection) (version 1) by a
+Roboflow user, shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The pictures are not in
+this repo. How the rim model (`models/rim_yolo.pt`) was trained further is in `docs/pickup-shot-detector.md`.

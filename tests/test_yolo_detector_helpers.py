@@ -1,6 +1,6 @@
 import unittest
 
-from vision.yolo_detector import YoloDetector
+from vision.detection.yolo_detector import YoloDetector
 
 
 def detection(center, bbox, confidence, source="full", class_id=0):

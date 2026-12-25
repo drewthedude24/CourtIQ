@@ -15,10 +15,10 @@ os.environ["DATABASE_URL"] = os.environ.get(
 def test_storage(monkeypatch):
     """Files the API saves during a test go to storage/test/, wiped after each test, so they
     never mix with (or delete) real files in storage/."""
-    import backend.app as api
+    from backend import config
 
-    root = api.PROJECT_ROOT / "storage" / "test"
-    monkeypatch.setattr(api, "UPLOAD_ROOT", root / "uploads")
-    monkeypatch.setattr(api, "RESULT_ROOT", root / "results")
+    root = config.PROJECT_ROOT / "storage" / "test"
+    monkeypatch.setattr(config, "UPLOAD_ROOT", root / "uploads")
+    monkeypatch.setattr(config, "RESULT_ROOT", root / "results")
     yield
     shutil.rmtree(root, ignore_errors=True)

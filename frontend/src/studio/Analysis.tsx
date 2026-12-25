@@ -1,5 +1,5 @@
-import JobProgress from "../JobProgress";
-import type { Session, Shot } from "../types";
+import JobProgress from "../shared/JobProgress";
+import type { Session, Shot } from "../shared/types";
 import Pickup from "./Pickup";
 import Replay from "./Replay";
 

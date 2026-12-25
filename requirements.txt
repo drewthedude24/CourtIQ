@@ -2,7 +2,11 @@ fastapi>=0.141,<1
 uvicorn[standard]>=0.52,<1
 python-multipart>=0.0.20,<1
 ultralytics>=8.3,<9
-# The pose model that reads the shooter's joints (vision/pose_model.py).
+torch>=2,<3
+numpy>=2,<3
+# OpenCV (cv2) is not listed on purpose: ultralytics and mediapipe each install it, and the
+# Dockerfile swaps theirs for the build without window code.
+# The pose model that reads the shooter's joints (vision/form/pose_model.py).
 mediapipe>=1.2,<2
 # Used by the pose model's person tracker. Without it Ultralytics installs it at runtime.
 # Matches boxes to players (vision/pickup/players.py). Ultralytics' tracker needs it too.
@@ -10,5 +14,5 @@ lap>=0.5.12,<1
 psycopg[binary]>=3.2,<4
 pytest>=8,<9
 httpx>=0.28,<1
-# Draws the text on the annotated video (vision/overlay.py). Ultralytics installs it too.
+# Draws the text on the annotated video (vision/video/overlay.py). Ultralytics installs it too.
 pillow>=10

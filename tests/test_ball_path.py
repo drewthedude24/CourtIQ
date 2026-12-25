@@ -1,6 +1,6 @@
 import pytest
 
-from vision.ball_path import BallPath
+from vision.detection.ball_path import BallPath
 
 FPS = 30
 

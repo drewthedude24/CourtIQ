@@ -25,14 +25,14 @@ REACH_PER_FRAME = 0.15
 CARRY_BACK_S = 0.125
 
 
-def rim_spot(rim_boxes):
+def rim_spot(rim_boxes: np.ndarray) -> tuple[float, float, float]:
     """(x, y, width) of the rim: the middle of its top edge. The camera does not move, so this is
     the median of every box the detector found."""
     left, top, right, _ = np.median(rim_boxes, axis=0)
     return (left + right) / 2, top, right - left
 
 
-def balls_by_frame(frames, boxes):
+def balls_by_frame(frames: np.ndarray, boxes: np.ndarray) -> dict[int, list[tuple]]:
     """{frame: [(x, y, width) of every ball seen on it]}"""
     balls = {}
     for frame, (left, top, right, bottom) in zip(frames, boxes):
@@ -40,7 +40,7 @@ def balls_by_frame(frames, boxes):
     return balls
 
 
-def follow_back(balls, rim, rim_frame, first_frame, fps):
+def follow_back(balls: dict[int, list[tuple]], rim: tuple, rim_frame: int, first_frame: int, fps: float) -> list[tuple]:
     """The ball's path to the rim as [(frame, x, y, width)], oldest first. Empty if no ball was there.
 
     first_frame: do not go back further than this (an edit in the video).
@@ -74,7 +74,7 @@ def follow_back(balls, rim, rim_frame, first_frame, fps):
     return path[::-1]
 
 
-def carry_back(path, fps):
+def carry_back(path: list[tuple], fps: float) -> list[tuple]:
     """Add the frames just before the ball came into sight, on a straight line."""
     longer = []
     for n, (frame, x, y, width) in enumerate(path):
