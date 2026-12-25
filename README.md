@@ -256,3 +256,9 @@ hour. The full setup is in [docs/deploy.md](docs/deploy.md).
 - The ball and hoop model was trained on
   [Basketball Detection](https://universe.roboflow.com/basketball-qus2n/basketball-detection) by a
   Roboflow user, shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## License
+
+[AGPL-3.0](LICENSE). You can use, change and share this code. If you share it or run it as a website
+for other people, you have to share your code under the same license. I picked it because Ultralytics
+asks for it from projects that use their free YOLO.
