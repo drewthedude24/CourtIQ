@@ -1,12 +1,12 @@
 import { useRef, useState, type ReactNode } from "react";
 import CourtScene from "./CourtScene";
-import shooter from "./shooter.jpg";
+import shooter from "../shared/shooter.jpg";
 import FormPictures from "./FormPictures";
-import FormTable from "./FormTable";
-import JobProgress from "./JobProgress";
-import ShotTape from "./ShotTape";
-import { formatDate, formatTime } from "./format";
-import type { Session, Shot } from "./types";
+import FormTable from "../shared/FormTable";
+import JobProgress from "../shared/JobProgress";
+import ShotTape from "../shared/ShotTape";
+import { formatDate, formatTime } from "../shared/format";
+import type { Session, Shot } from "../shared/types";
 
 // Start playback a little before the detected moment, so you see the shot go up.
 const LEAD_IN_S = 2;

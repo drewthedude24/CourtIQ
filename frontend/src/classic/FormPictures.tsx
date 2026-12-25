@@ -1,5 +1,5 @@
-import { FORM_COLUMNS, formatNumber } from "./format";
-import type { Shot } from "./types";
+import { FORM_COLUMNS, formatNumber } from "../shared/format";
+import type { Shot } from "../shared/types";
 
 // Where each form number of one shot was read: that frame, cropped to the shooter, with the
 // joints the number uses drawn in green (vision/form/form_pictures.py). Small, in one row.

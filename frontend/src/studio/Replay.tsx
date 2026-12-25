@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import ShotTape from "../ShotTape";
-import { FORM_COLUMNS, formatNumber, formatTime } from "../format";
-import type { Session, Shot } from "../types";
+import ShotTape from "../shared/ShotTape";
+import { FORM_COLUMNS, formatNumber, formatTime } from "../shared/format";
+import type { Session, Shot } from "../shared/types";
 
 // A shot is played from a little before the detected moment, so you see it go up,
 // until a little after, so you see it land.

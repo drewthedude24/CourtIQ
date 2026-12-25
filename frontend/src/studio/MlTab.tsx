@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { formatDate } from "../format";
-import type { FatigueReport } from "../types";
+import { formatDate } from "../shared/format";
+import type { FatigueReport } from "../shared/types";
 import JumpChart from "./JumpChart";
 
 // The ML tab: a small model of how your jump changes through a session.

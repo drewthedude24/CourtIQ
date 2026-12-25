@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { roundTicks } from "./FormTrend";
-import { formatDate } from "./format";
-import type { FatigueReport } from "./types";
+import { roundTicks } from "../shared/FormTrend";
+import { formatDate } from "../shared/format";
+import type { FatigueReport } from "../shared/types";
 
 // The drawing area of the chart, in SVG units. The plot sits inside the margins.
 const WIDTH = 640;

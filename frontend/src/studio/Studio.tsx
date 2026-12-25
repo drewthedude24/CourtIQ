@@ -1,11 +1,11 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import FormTable from "../FormTable";
-import FormTrend from "../FormTrend";
-import Landing from "../Landing";
-import SessionsTable from "../SessionsTable";
-import { formatDate, formatPct } from "../format";
-import type { FormTrendRow, Session, SessionStatus, SessionSummary, Shot } from "../types";
-import { uploadVideo } from "../upload";
+import FormTable from "../shared/FormTable";
+import FormTrend from "../shared/FormTrend";
+import Landing from "../shared/Landing";
+import SessionsTable from "../shared/SessionsTable";
+import { formatDate, formatPct } from "../shared/format";
+import type { FormTrendRow, Session, SessionStatus, SessionSummary, Shot } from "../shared/types";
+import { uploadVideo } from "../shared/upload";
 import Analysis from "./Analysis";
 import Live from "./Live";
 import MlTab from "./MlTab";

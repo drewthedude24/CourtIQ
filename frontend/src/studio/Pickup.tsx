@@ -1,7 +1,7 @@
 import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
-import JobProgress from "../JobProgress";
-import { formatPct, formatTime } from "../format";
-import type { Player, Session, Shot } from "../types";
+import JobProgress from "../shared/JobProgress";
+import { formatPct, formatTime } from "../shared/format";
+import type { Player, Session, Shot } from "../shared/types";
 import Replay from "./Replay";
 
 type Props = {

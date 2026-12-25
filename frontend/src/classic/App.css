@@ -230,7 +230,7 @@ nav a:hover {
   overflow-wrap: anywhere;
 }
 
-/* The login form (Login.tsx). Each field is a dark well with a white line under it. */
+/* The login form (../shared/Login.tsx). Each field is a dark well with a white line under it. */
 .login {
   display: grid;
   gap: 16px;
@@ -1283,7 +1283,7 @@ tr.hovered {
   }
 }
 
-/* The landing page (Landing.tsx), shown before logging in.
+/* The landing page (../shared/Landing.tsx), shown before logging in.
 
    The story is a tall block and the screen inside it sticks to the screen, so scrolling through
    the story plays it instead of moving the page. Landing.tsx turns the scroll into four

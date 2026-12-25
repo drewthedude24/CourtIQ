@@ -1,5 +1,5 @@
-import { formatMonth, formatPct } from "./format";
-import type { Stats } from "./types";
+import { formatMonth, formatPct } from "../shared/format";
+import type { Stats } from "../shared/types";
 
 export default function StatsPanel({ stats }: { stats: Stats | null }) {
   if (!stats) return null;

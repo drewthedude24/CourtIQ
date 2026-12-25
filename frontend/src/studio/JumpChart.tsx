@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { roundTicks } from "../FormTrend";
-import type { FatigueReport } from "../types";
+import { roundTicks } from "../shared/FormTrend";
+import type { FatigueReport } from "../shared/types";
 
 // Space around the plot, in pixels: room for the numbers on the left, the labels at the ends
 // of the line, and the shot numbers underneath.

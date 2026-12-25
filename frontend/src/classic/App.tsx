@@ -1,13 +1,13 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import { Credit, Mark } from "./Brand";
+import { Credit, Mark } from "../shared/Brand";
 import Fatigue from "./Fatigue";
-import FormTrend from "./FormTrend";
-import Landing from "./Landing";
-import SessionsTable from "./SessionsTable";
+import FormTrend from "../shared/FormTrend";
+import Landing from "../shared/Landing";
+import SessionsTable from "../shared/SessionsTable";
 import StatsPanel from "./StatsPanel";
-import { formatPct } from "./format";
-import type { FatigueReport, FormTrendRow, Session, SessionStatus, SessionSummary, Stats } from "./types";
-import { uploadVideo } from "./upload";
+import { formatPct } from "../shared/format";
+import type { FatigueReport, FormTrendRow, Session, SessionStatus, SessionSummary, Stats } from "../shared/types";
+import { uploadVideo } from "../shared/upload";
 import Viewer from "./Viewer";
 
 const PENDING_STATUSES = new Set<SessionStatus>(["QUEUED", "PROCESSING"]);
