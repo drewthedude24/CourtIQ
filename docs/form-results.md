@@ -172,7 +172,7 @@ real ball backward from the rim to the hand (`find_release` in `vision/form/shot
 
 `process_video` now measures form itself. The main loop keeps the last few seconds of frames
 in memory. Each time a shot is found, a second thread runs MediaPipe on only the 2.5 s
-before that shot (`FormPass` in `vision/process_video.py`), then adds a `form` block to
+before that shot (`FormPass` in `vision/form_pass.py`), then adds a `form` block to
 the shot event. The detector keeps going meanwhile. The keypoints are saved to `pose.jsonl` next to `frames.jsonl`.
 
 Reproduce: a full run in Docker, then the form table from what that run saved.
