@@ -24,6 +24,8 @@ OFFLINE_INFERENCE_SIZE = (1280, 720)
 # still fills a phone screen.
 OFFLINE_VIDEO_SIZE = (960, 540)
 OFFLINE_YOLO_IMAGE_SIZE = 640
+# Focus crops are about 300x430 pixels, so 448 runs them near their real size
+# instead of blowing them up to 640, which cost more than the full frame.
 OFFLINE_FOCUS_IMAGE_SIZE = 448
 # Until the hoop is found, the full frame is looked at in this size. A hoop far from the camera is too
 # small to see at 640. Once it is found, the zoomed-in crop around it is enough to keep following it.
@@ -331,9 +333,9 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 # On a frame the detector skipped there are no detections, or only those near the
                 # rim for the shot detector. ball_path.py fills in the ball later.
                 detected = full_detections is not None
-                detections, yolo_fps = [], 0
+                detections = []
                 if detected or frame_index % RIM_EVERY == 0:
-                    _, detections, yolo_fps = yolo_detector.detect_frame_with_fps(
+                    detections = yolo_detector.detect_focus_regions(
                         frame,
                         focus_regions=[shot_detector.get_focus_region(frame.shape)],
                         full_detections=full_detections or [],
@@ -359,7 +361,6 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
                 waiting.append((output_frame, {
                     "frame_index": frame_index,
                     "timestamp_s": timestamp_s,
-                    "yolo_fps": yolo_fps,
                     "detector_ran": detected,
                     "detections": detections,
                     "shot_result": shot_result,

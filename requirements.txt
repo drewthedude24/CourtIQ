@@ -2,6 +2,10 @@ fastapi>=0.141,<1
 uvicorn[standard]>=0.52,<1
 python-multipart>=0.0.20,<1
 ultralytics>=8.3,<9
+torch>=2,<3
+numpy>=2,<3
+# OpenCV (cv2) is not listed on purpose: ultralytics and mediapipe each install it, and the
+# Dockerfile swaps theirs for the build without window code.
 # The pose model that reads the shooter's joints (vision/pose_model.py).
 mediapipe>=1.2,<2
 # Used by the pose model's person tracker. Without it Ultralytics installs it at runtime.

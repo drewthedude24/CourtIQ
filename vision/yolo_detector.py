@@ -1,7 +1,5 @@
 import torch
 from ultralytics import YOLO
-import time
-import cv2
 from pathlib import Path
 
 
@@ -20,9 +18,8 @@ def model_for_this_machine(model):
 
 
 class YoloDetector():
-    # model is type of yolo model "yolo26n.pt", conf_thres is detection min needed
+    # confidence_threshold is the least sure a detection may be
     # device is what core to run yolo with, mps is gpu, cpu, cuda, amd, tpu ...
-    # will need to not hardcode the model directory for best.pt 
     def __init__(
         self,
         model="models/basketball_yolo.pt",
@@ -44,15 +41,6 @@ class YoloDetector():
         self.image_size = image_size
         self.focus_image_size = focus_image_size
         self.focus_skip_confidence = focus_skip_confidence
-        self.last_focus_regions = []
-        self.last_full_frame_run = True
-    """     
-    # returns the updated inferenced frame given from opencv, # WILL KEEP FOR NOW, INCASE WE DONT WANT FPS TEXT
-    def detect_frame(self, frame):
-        results = self.model.predict(frame, imgsz = 320, verbose = False, conf = self.conf, device = self.device)
-        annotated_frame = results[0].plot()
-        return annotated_frame
-    """
 
     def detect_full_frame(self, frame, image_size=None):
         """Only the full-frame pass. It needs nothing from earlier frames, so it can run ahead."""
@@ -66,46 +54,11 @@ class YoloDetector():
         )
         return self._extract_detections(results[0], source="full")
 
-    # returns annotated frame + YOLO inference FPS
-    # full_detections: what detect_full_frame() already found on this frame, so it is not run again.
-    def detect_frame_with_fps(
-        self,
-        frame,
-        focus_regions=None,
-        run_full_frame=True,
-        full_detections=None,
-    ):
-        start_time = time.perf_counter()
-        normalized_regions = self._normalize_focus_regions(
-            focus_regions or [],
-            frame.shape,
-        )
-        run_full_frame = run_full_frame or not normalized_regions
-        self.last_full_frame_run = run_full_frame
-
-        if full_detections is not None:
-            detections = full_detections
-            annotated_frame = frame.copy()
-        elif run_full_frame:
-            full_results = self.model.predict(
-                frame,
-                imgsz=self.image_size,
-                verbose=False,
-                conf=self.conf,
-                device=self.device,
-                classes=[0, 1],
-            )
-            detections = self._extract_detections(
-                full_results[0],
-                source="full",
-            )
-            annotated_frame = full_results[0].plot()
-        else:
-            detections = []
-            annotated_frame = frame.copy()
-
-        self.last_focus_regions = []
-        for region in normalized_regions:
+    def detect_focus_regions(self, frame, focus_regions, full_detections):
+        """Zoom in on parts of the frame, and add what is found there to full_detections (what
+        detect_full_frame() found on this frame). A region where it already found a clear ball is skipped."""
+        detections = full_detections
+        for region in self._normalize_focus_regions(focus_regions, frame.shape):
             if self._region_has_strong_ball(
                 detections,
                 region,
@@ -133,15 +86,8 @@ class YoloDetector():
                     source="focus",
                 )
             )
-            self.last_focus_regions.append(region)
-            cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (255, 0, 255), 1)
 
-        detections = self._deduplicate_detections(detections)
-        self._draw_focus_detections(annotated_frame, detections)
-        end_time = time.perf_counter()
-        inference_fps = 1.0 / (end_time - start_time) if end_time > start_time else 0.0
-
-        return annotated_frame, detections, round(inference_fps)
+        return self._deduplicate_detections(detections)
 
     @staticmethod
     def _extract_detections(result, offset=(0, 0), source="full"):
@@ -259,25 +205,3 @@ class YoloDetector():
         second_area = max(1, (second_x2 - second_x1) * (second_y2 - second_y1))
         union_area = first_area + second_area - intersection_area
         return intersection_area / max(1, union_area)
-
-    @staticmethod
-    def _draw_focus_detections(annotated_frame, detections):
-        for detection in detections:
-            if detection.get("source") != "focus":
-                continue
-            x1, y1, x2, y2 = detection["bbox"]
-            label = "basketball" if detection["class_id"] == 0 else "hoop"
-            cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (255, 0, 255), 2)
-            cv2.putText(
-                annotated_frame,
-                f"focus {label} {detection['confidence']:.2f}",
-                (x1, max(20, y1 - 8)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
-                (255, 0, 255),
-                2,
-                cv2.LINE_AA,
-            )
-    # need to not just return rectangles around detections, must add detections of coordinates for shot logic 
-    # will update later, rn is testing if it works with main.py pipeline
-    # slightly updated currently for that

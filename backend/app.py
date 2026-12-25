@@ -10,7 +10,6 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -46,12 +45,6 @@ RESULT_ROOT = PROJECT_ROOT / "storage" / "results"
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 ALLOWED_EXTENSIONS = {".mov", ".mp4", ".m4v"}
 MAX_UPLOAD_BYTES = 1_000_000_000
-WEB_INFERENCE_SIZE = (1280, 720)
-WEB_FULL_IMAGE_SIZE = 640
-# Focus crops are about 300x430 pixels, so 448 runs them near their real size
-# instead of blowing them up to 640, which cost more than the full frame.
-WEB_FOCUS_IMAGE_SIZE = 448
-WEB_CONFIDENCE_THRESHOLD = 0.12
 # Sent with every video and picture. "private": no shared cache may keep it. "no-cache": the
 # browser asks the server again before reusing its copy, so the login check runs every time,
 # and the next person on the same browser never gets a copy the last one loaded.
@@ -73,20 +66,12 @@ async def lifespan(app):
 
 
 app = FastAPI(title="CourtIQ", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
 app.include_router(accounts_router)
 
 # Add `user: User` to a route and it answers 401 unless the browser is logged in.
 User = Annotated[dict, Depends(current_user)]
 
 vision_lock = Lock()
-process_video = None
 # How far each running job is, for the page's progress bar: session id -> stage, done, total.
 # "detect" counts video frames, then "form" counts shots. In a pickup game "who_shot" counts the
 # video frames it looks at. Kept in memory, since it only matters while the job runs and the job
@@ -98,24 +83,13 @@ live = {}
 
 
 def load_vision_processor():
-    global process_video
-    if process_video is None:
-        vision_directory = str(PROJECT_ROOT / "vision")
-        if vision_directory not in sys.path:
-            sys.path.insert(0, vision_directory)
-        import offline_runner
+    """The detector. Loaded on first use, because loading the models is slow."""
+    vision_directory = str(PROJECT_ROOT / "vision")
+    if vision_directory not in sys.path:
+        sys.path.insert(0, vision_directory)
+    from offline_runner import process_vid
 
-        # Keep the standalone defaults unchanged while the website uses the
-        # higher-accuracy Output 6 profile.
-        offline_runner.OFFLINE_INFERENCE_SIZE = WEB_INFERENCE_SIZE
-        offline_runner.OFFLINE_YOLO_IMAGE_SIZE = WEB_FULL_IMAGE_SIZE
-        offline_runner.OFFLINE_FOCUS_IMAGE_SIZE = WEB_FOCUS_IMAGE_SIZE
-        offline_runner.OFFLINE_CONFIDENCE_THRESHOLD = WEB_CONFIDENCE_THRESHOLD
-        offline_runner.yolo_detector.image_size = WEB_FULL_IMAGE_SIZE
-        offline_runner.yolo_detector.focus_image_size = WEB_FOCUS_IMAGE_SIZE
-        offline_runner.yolo_detector.conf = WEB_CONFIDENCE_THRESHOLD
-        process_video = offline_runner.process_vid
-    return process_video
+    return process_vid
 
 
 def session_folder(root, user_id, session_id):

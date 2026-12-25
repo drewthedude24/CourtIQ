@@ -1,5 +1,5 @@
 {
-  "name": "courtiq-temp-frontend",
+  "name": "courtiq-frontend",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -12,14 +12,14 @@
     "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource/barlow": "^5.3.0",
     "@fontsource/barlow-condensed": "^5.3.0",
-    "react": "latest",
-    "react-dom": "latest"
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "latest",
+    "@vitejs/plugin-react": "^6.1.1",
     "typescript": "^7.0.2",
-    "vite": "latest"
+    "vite": "^8.2.2"
   }
 }
