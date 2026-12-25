@@ -1,6 +1,6 @@
 """Where the ball is on every frame, for the ring and the dotted trail on the annotated video.
 
-The detector only looks at some frames (DETECT_EVERY in offline_runner.py). On the frames in
+The detector only looks at some frames (DETECT_EVERY in process_video.py). On the frames in
 between, the ball is placed on a smooth curve through the detections before and after it.
 That needs detections from after the frame, so the video is drawn LAG frames behind the detector.
 """

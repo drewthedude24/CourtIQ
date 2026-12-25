@@ -2,7 +2,7 @@
 
 export type SessionStatus = "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
 
-// The shooter's form on a shot (vision/shot_form.py). null when it could not be measured.
+// The shooter's form on a shot (vision/form/shot_form.py). null when it could not be measured.
 export type FormNumbers = {
   knee_bend_deg: number | null;
   elbow_bend_deg: number | null;

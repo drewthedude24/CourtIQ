@@ -2,7 +2,7 @@ import { FORM_COLUMNS, formatNumber } from "./format";
 import type { Shot } from "./types";
 
 // Where each form number of one shot was read: that frame, cropped to the shooter, with the
-// joints the number uses drawn in green (vision/form_pictures.py). Small, in one row.
+// joints the number uses drawn in green (vision/form/form_pictures.py). Small, in one row.
 export default function FormPictures({ shot }: { shot: Shot }) {
   const columns = FORM_COLUMNS.filter((column) => shot.pictures[column.key]);
   if (columns.length === 0) return null;

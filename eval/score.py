@@ -68,7 +68,7 @@ def count_by_kind(kinds, pairs, missed):
 
 def replay(clip):
     """Shot events from the detections saved for this clip, without touching the video."""
-    from vision.rim_shot_detector import RimShotDetector
+    from vision.detection.rim_shot_detector import RimShotDetector
 
     detector = RimShotDetector()
     with (OUTPUT_DIR / Path(clip).stem / "frames.jsonl").open() as f:
@@ -89,11 +89,11 @@ def main():
         # Imported here so the tests can use match_shots without a database or models.
         from backend.app import load_vision_processor
 
-        process_vid = load_vision_processor()
+        process_video = load_vision_processor()
 
         def run_detector(clip):
             print(f"Running the detector on {clip}...")
-            return process_vid(str(VIDEO_DIR / clip), str(OUTPUT_DIR / Path(clip).stem))
+            return process_video(str(VIDEO_DIR / clip), str(OUTPUT_DIR / Path(clip).stem))
 
     labels, kinds = {}, {}
     with (PICKUP_LABELS_PATH if "--pickup" in sys.argv else LABELS_PATH).open() as f:

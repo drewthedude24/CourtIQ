@@ -8,15 +8,15 @@ from pathlib import Path
 import cv2 as cv
 import torch
 
-from yolo_detector import YoloDetector
-from ball_path import LAG, BallPath
-from rim_shot_detector import MAX_WATCH_S, RimShotDetector
-from pose_model import PoseModel
-from shot_form import FORM_WINDOW_S, IN_THE_AIR_S, ball_and_hoop, ball_in_hand, measure
-from form_pictures import save_pictures
-from video_reader import VideoReader
-from video_writer import start_video_writer
-import overlay
+from vision.detection.ball_path import LAG, BallPath
+from vision.detection.rim_shot_detector import MAX_WATCH_S, RimShotDetector
+from vision.detection.yolo_detector import YoloDetector
+from vision.form.form_pictures import save_pictures
+from vision.form.pose_model import PoseModel
+from vision.form.shot_form import FORM_WINDOW_S, IN_THE_AIR_S, ball_and_hoop, ball_in_hand, measure
+from vision.video import overlay
+from vision.video.video_reader import VideoReader
+from vision.video.video_writer import start_video_writer
 
 
 OFFLINE_INFERENCE_SIZE = (1280, 720)
@@ -169,7 +169,7 @@ class FormPass:
 
 
 # main loop for each clip
-def process_vid(input_path, output_folder, on_progress=lambda stage, done, total: None,
+def process_video(input_path, output_folder, on_progress=lambda stage, done, total: None,
                 fps=None, still_recording=None, on_shot=lambda event: None):
     """Find the shots in a video. on_progress(stage, done, total) is called as the work moves
     along: stage "detect" counts video frames, then stage "form" counts shots. The form pass
@@ -413,26 +413,3 @@ def process_vid(input_path, output_folder, on_progress=lambda stage, done, total
     (output_path / "timings.json").write_text(json.dumps(timings, indent=2), encoding="utf-8")
 
     return shot_events
-
-
-if __name__ == "__main__":
-    # project root is two levels up from this file: /<repo>/vision/offline_runner.py -> repo root
-    project_root = Path(__file__).resolve().parents[1]
-    video_dir = project_root / "video"
-
-    clips = sorted(video_dir.glob("*.mov"))
-    if not clips:
-        print(f"No .mov videos found in {video_dir}")
-    else:
-        for clip in clips:
-            out_folder = project_root / "output9" / clip.stem
-            print(f"Processing {clip} -> {out_folder}")
-            events = process_vid(str(clip), str(out_folder))
-            if events:
-                for event in events:
-                    print(
-                        f"  Shot {event['shot_id']}: {event['result']} "
-                        f"at {event['timestamp_s']:.2f}s ({event['reason']})"
-                    )
-            else:
-                print("  No completed shot was detected")

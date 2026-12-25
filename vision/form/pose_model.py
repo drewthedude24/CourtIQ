@@ -10,7 +10,7 @@ import mediapipe as mp
 from mediapipe.tasks import python as tasks
 from mediapipe.tasks.python import vision
 
-MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "pose_landmarker_heavy.task"
+MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "pose_landmarker_heavy.task"
 # The joints the form numbers use, and MediaPipe's number for each.
 JOINTS = {
     "left_shoulder": 11, "right_shoulder": 12, "left_elbow": 13, "right_elbow": 14,

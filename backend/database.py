@@ -12,7 +12,7 @@ DATABASE_URL = os.environ.get(
 )
 
 
-# The form numbers measured on each shot (vision/shot_form.py). Each is a column of `shots`.
+# The form numbers measured on each shot (vision/form/shot_form.py). Each is a column of `shots`.
 FORM_NUMBERS = ("knee_bend_deg", "elbow_bend_deg", "arm_angle_deg", "jump", "flight_time_s")
 
 

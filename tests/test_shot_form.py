@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from vision.shot_form import angle, ball_and_hoop, ball_in_hand, find_arrival, find_release, measure
+from vision.form.shot_form import angle, ball_and_hoop, ball_in_hand, find_arrival, find_release, measure
 
 FPS = 30
 SIDES = ("left", "right")

@@ -46,10 +46,10 @@ flowchart LR
 2. **Call the shot.** A shot is the ball coming down from above the rim to rim height within
    a second. If the ball then shows up under the rim twice, it's a make. If it bounces on the rim,
    CourtIQ keeps watching until it drops in or falls away. A pass that flies straight past the
-   hoop doesn't count. ([vision/rim_shot_detector.py](vision/rim_shot_detector.py))
+   hoop doesn't count. ([vision/detection/rim_shot_detector.py](vision/detection/rim_shot_detector.py))
 3. **Measure the form.** For the 2.5 seconds before each shot, MediaPipe finds the shooter's
    joints and CourtIQ measures five numbers: knee bend, elbow bend, arm angle at release,
-   jump height and the ball's flight time. ([vision/shot_form.py](vision/shot_form.py))
+   jump height and the ball's flight time. ([vision/form/shot_form.py](vision/form/shot_form.py))
 4. **Save it.** Shots and form numbers go into PostgreSQL, and the page shows them next to
    the video and as trends across sessions.
 

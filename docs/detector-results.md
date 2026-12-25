@@ -49,7 +49,7 @@ The baseline only counted a shot after the pose model saw a release (ball leavin
 wrist above the head). That release was missed for most shots, so the rim was never
 checked, even though YOLO saw the ball in about 90% of the frames around each shot.
 
-`vision/rim_shot_detector.py` drops the release step. A shot is the ball coming down from
+`vision/detection/rim_shot_detector.py` drops the release step. A shot is the ball coming down from
 above the rim to rim level near the hoop. A make is the ball then seen at least twice
 straight below the rim, in the net or dropping out of it.
 

@@ -2,6 +2,8 @@ import torch
 from ultralytics import YOLO
 from pathlib import Path
 
+MODELS = Path(__file__).resolve().parents[2] / "models"
+
 
 def model_for_this_machine(model):
     """Docker and EC2 have no GPU, so use the OpenVINO copy the Docker build made.
@@ -22,9 +24,9 @@ class YoloDetector():
     # device is what core to run yolo with, mps is gpu, cpu, cuda, amd, tpu ...
     def __init__(
         self,
-        model="models/basketball_yolo.pt",
+        model=str(MODELS / "basketball_yolo.pt"),
         # The same model, trained further on dim and blurry balls. Only for the zoomed-in look at the rim.
-        rim_model="models/rim_yolo.pt",
+        rim_model=str(MODELS / "rim_yolo.pt"),
         confidence_threshold=0.6,
         # Mac GPU when there is one, CPU otherwise (Linux and Docker).
         device="mps" if torch.backends.mps.is_available() else "cpu",
@@ -33,7 +35,7 @@ class YoloDetector():
         focus_skip_confidence=0.45,
     ):
         self.model = YOLO(model_for_this_machine(rim_model), task="detect")
-        # Two models, so offline_runner can run the next frame's full-frame pass while this frame's
+        # Two models, so process_video can run the next frame's full-frame pass while this frame's
         # crops run. The one for the full frame is better at finding a far hoop.
         self.full_frame_model = YOLO(model_for_this_machine(model), task="detect")
         self.conf = confidence_threshold

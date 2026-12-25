@@ -29,7 +29,7 @@ RUN pip install --no-cache-dir -r requirements-pickup.txt \
     && pip install --no-cache-dir opencv-contrib-python-headless
 
 # OpenVINO runs the same trained models about 2x faster on a CPU, with identical detections.
-# Convert the models to OpenVINO (next to the .pt files). vision/yolo_detector.py uses them
+# Convert the models to OpenVINO (next to the .pt files). vision/detection/yolo_detector.py uses them
 # whenever there is no Mac GPU. dynamic=True because the code runs two image sizes.
 # Done before the code is copied, so a code change does not redo the conversion.
 COPY models models

@@ -3,7 +3,7 @@
 Run from the project root, after a full `python -m eval.score` run:  python -m eval.form
 That run saves, for each clip in eval/output/, the detections (frames.jsonl) and the pose
 keypoints from the frames before each shot (pose.jsonl). This script recomputes the form
-numbers from those files, so a change to vision/shot_form.py can be tried in seconds.
+numbers from those files, so a change to vision/form/shot_form.py can be tried in seconds.
 
 It prints, for each number: on how many shots it was measured, its average, how much it changes
 from shot to shot inside one clip (spread), and how much it changes when only the even or only
@@ -21,7 +21,7 @@ from statistics import mean, median, stdev
 import cv2 as cv
 
 from eval.score import LABELS_PATH, OUTPUT_DIR, VIDEO_DIR, match_shots, replay
-from vision.shot_form import FORM_WINDOW_S, NUMBERS, SEEN, measure
+from vision.form.shot_form import FORM_WINDOW_S, NUMBERS, SEEN, measure
 
 BONES = [("shoulder", "elbow"), ("elbow", "wrist"), ("shoulder", "hip"), ("hip", "knee"), ("knee", "ankle")]
 

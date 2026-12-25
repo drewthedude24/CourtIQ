@@ -1,5 +1,4 @@
 import shutil
-import sys
 import time
 import traceback
 from contextlib import asynccontextmanager
@@ -84,12 +83,9 @@ live = {}
 
 def load_vision_processor():
     """The detector. Loaded on first use, because loading the models is slow."""
-    vision_directory = str(PROJECT_ROOT / "vision")
-    if vision_directory not in sys.path:
-        sys.path.insert(0, vision_directory)
-    from offline_runner import process_vid
+    from vision.process_video import process_video
 
-    return process_vid
+    return process_video
 
 
 def session_folder(root, user_id, session_id):
@@ -98,7 +94,7 @@ def session_folder(root, user_id, session_id):
 
 
 def form_picture(session, shot_number, name):
-    """Where a shot's picture for one form number is saved (vision/form_pictures.py)."""
+    """Where a shot's picture for one form number is saved (vision/form/form_pictures.py)."""
     folder = session_folder(RESULT_ROOT, session["user_id"], session["id"])
     return folder / "form" / f"{shot_number}_{name}.jpg"
 

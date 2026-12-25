@@ -1,6 +1,6 @@
 import numpy as np
 
-from vision.form_pictures import HEIGHT, picture
+from vision.form.form_pictures import HEIGHT, picture
 
 # A shooter standing in the middle of a 720 x 1280 frame, every joint clearly seen.
 SPOTS = {"shoulder": 500, "elbow": 420, "wrist": 340, "hip": 750, "knee": 900, "ankle": 1050}

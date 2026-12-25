@@ -175,7 +175,7 @@ OpenVINO, a faster CPU engine for the same weights. Time for one frame, 24 frame
 
 The first 2 minutes of the labeled clip (10 shots, 595 of 2,868 frames looked at) took 329 seconds on
 the server, with making the OpenVINO copies included. It named all 10 shooters right, the same as the
-Mac on the same 2 minutes. Finding the shots first (`process_vid`) took 74 seconds. So the server needs
+Mac on the same 2 minutes. Finding the shots first (`process_video`) took 74 seconds. So the server needs
 about 3.4 seconds for each second of video. The full clip was not run on the server. Scaled up from the
 2 minutes, a 15 minute game would take about an hour.
 

@@ -1,6 +1,6 @@
 import pytest
 
-from vision.rim_shot_detector import HOOP_HISTORY, RimShotDetector
+from vision.detection.rim_shot_detector import HOOP_HISTORY, RimShotDetector
 
 FPS = 30
 # A 60x60 hoop box: its top edge (the rim line) is y=400 and its centre is x=330.
